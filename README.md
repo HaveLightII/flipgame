@@ -1,24 +1,42 @@
 # flipgame
 
-雲端翻牌桌遊（終端機 CLI），4x4 棋盤、2 至 4 人，以 Google Apps Script 作為共用後端。
+雲端翻牌桌遊（終端機 CLI），4x4 棋盤、2 至 4 人，以公開為 CSV 的 Google Sheets 交換資訊。
 
 ## 安裝
 
 ```
-pip install flipgame-0.1.0-py3-none-any.whl
+pip install flipgame-0.2.0-py3-none-any.whl
 ```
 
 ## 執行
 
 ```
-flipgame
-flipgame --url <Apps Script 網址>
+flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
 flipgame --local
 python -m flipgame
 ```
 
-- `--url`：指定 Apps Script 網址，亦可用環境變數 `FLIP_SCRIPT_URL`。
+- `--csv-url`：公開為 CSV 的試算表網址，亦可用環境變數 `FLIP_SHEET_CSV`。
+- `--form-url`：表單的 `formResponse` 網址，亦可用環境變數 `FLIP_FORM_URL`。
+- `--form-entries`：key、value、token 三題的欄位編號，以逗號分隔，亦可用環境變數 `FLIP_FORM_ENTRIES`。
 - `--local [PATH]`：改用本機 JSON 檔當資料庫，預設 `flipgame_local.json`，供離線測試。
+
+## 建立 Google Sheets 後端
+
+公開的 CSV 只能讀取，因此寫入改由 Google 表單完成：表單的回覆會新增到試算表，試算表再公開為 CSV。
+
+1. 建立表單，新增三個必填的簡答題，標題依序為 `key`、`value`、`token`（不分大小寫）。
+2. 表單的回覆連結到試算表。表單須公開，不限登入、不限填寫一次。
+3. 將該試算表分頁發布到網路，格式選 CSV，取得 CSV 網址。
+4. 表單的 `viewform` 網址改為 `formResponse` 即為 `--form-url`。
+5. 以「取得預先填入的連結」填入三題並開啟，網址中的 `entry.數字` 依題目順序即為 `--form-entries`。
+
+每次寫入都會新增一列，同一個 key 以最後一列為準，列數會隨對局增加。
+
+## 已知限制
+
+- 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作。
+- 同時寫入時，以試算表中較後面的一列為準。
 
 ## 測試
 

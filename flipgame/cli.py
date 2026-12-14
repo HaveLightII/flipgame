@@ -1,4 +1,6 @@
 import argparse
+import csv
+import io
 import json
 import os
 import queue
@@ -6,10 +8,10 @@ import random
 import sys
 import threading
 import time
+import uuid
 
 # --- 資料庫後端 ---
 
-DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx3CV2tVaT0En2uRf6himNY_75_fQuoyDRl7qkLqTw2AQXFUTWwITAvXEXohW38LSCz/exec"
 REQUEST_TIMEOUT = 15
 POLL_SECONDS = 2
 MAX_FAILURES = 5
@@ -19,56 +21,108 @@ class DBError(Exception):
     """資料庫連線或回應異常"""
 
 
-class CloudDB:
-    """Google Apps Script 後端"""
+class SheetDB:
+    """公開為 CSV 的 Google Sheets 後端：以 CSV 網址讀取，經由綁定該試算表的 Google 表單寫入。
 
-    def __init__(self, script_url):
+    表單需有三個必填簡答題，標題依序為 key、value、token。每次寫入都會新增一列，
+    同一個 key 以最後一列為準；value 為 null 代表刪除。
+    """
+
+    def __init__(self, csvUrl, formUrl, entries):
         try:
             import requests
         except ImportError:
             raise SystemExit("缺少 requests，請先執行: python -m pip install requests")
         self.requests = requests
-        self.url = script_url
+        self.csvUrl = csvUrl
+        self.formUrl = formUrl
+        self.entries = entries
+        self.seen = {}
+        self.pending = {}
 
-    def request(self, method, **kwargs):
+    def fetchRows(self):
         try:
-            response = self.requests.request(method, self.url, timeout=REQUEST_TIMEOUT, **kwargs)
+            response = self.requests.get(self.csvUrl, params={"_": time.time_ns()},
+                                         headers={"Cache-Control": "no-cache"}, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
-            return response.json()
-        except ValueError:
-            raise DBError("伺服器回傳非 JSON 內容（部署可能已刪除、網址失效或權限被改為需登入）")
+            text = response.content.decode("utf-8-sig")
         except self.requests.RequestException as e:
             raise DBError(f"連線失敗: {e}")
-
-    def checkResult(self, data):
-        if isinstance(data, dict) and data.get("status") == "error":
-            raise DBError(f"伺服器回報錯誤: {data.get('message')}")
-        return data
+        except UnicodeDecodeError:
+            raise DBError("CSV 不是 UTF-8 編碼")
+        rows = list(csv.reader(io.StringIO(text)))
+        if not rows:
+            return []
+        header = [h.strip().lower() for h in rows[0]]
+        try:
+            idx = [header.index(n) for n in ("key", "value", "token")]
+        except ValueError:
+            raise DBError("CSV 缺少 key/value/token 欄位（網址可能未公開為 CSV，或表單題目標題不符）")
+        return [tuple(r[i] if i < len(r) else "" for i in idx) for r in rows[1:]]
 
     def ping(self):
-        self.checkResult(self.request("GET", params={"action": "get", "key": "__ping__"}))
+        self.fetchRows()
+
+    def post(self, key, value, token):
+        keyEntry, valueEntry, tokenEntry = self.entries
+        try:
+            response = self.requests.post(
+                self.formUrl, data={keyEntry: key, valueEntry: value, tokenEntry: token}, timeout=REQUEST_TIMEOUT)
+        except self.requests.RequestException as e:
+            raise DBError(f"連線失敗: {e}")
+        if response.status_code != 200:
+            raise DBError(f"表單寫入失敗（HTTP {response.status_code}）：請確認表單公開、不限登入、不限填一次，且 entry 編號正確")
 
     def set(self, key, value):
-        if isinstance(value, (dict, list)):
-            value = json.dumps(value)
-        payload = {"action": "set", "key": str(key), "value": value}
-        return self.checkResult(self.request("POST", json=payload))
+        key = str(key)
+        text = json.dumps(value, ensure_ascii=False)
+        token = uuid.uuid4().hex
+        self.post(key, text, token)
+        self.pending[key] = {"token": token, "value": json.loads(text), "base": self.seen.get(key)}
+        return {"status": "success"}
 
     def get(self, key):
-        data = self.checkResult(self.request("GET", params={"action": "get", "key": str(key)}))
-        val = data.get("value") if isinstance(data, dict) else None
-        if isinstance(val, str):
-            try:
-                return json.loads(val)
-            except (json.JSONDecodeError, TypeError):
-                pass
-        return val
+        key = str(key)
+        rows = self.fetchRows()
+        entry = None
+        for k, value, token in rows:
+            if k == key:
+                entry = (value, token)
+        lastToken = entry[1] if entry else None
+        mine = self.pending.get(key)
+        if mine:
+            if any(t == mine["token"] for _, _, t in rows):
+                del self.pending[key]
+            elif lastToken == mine["base"]:
+                self.seen[key] = lastToken
+                return mine["value"]
+        self.seen[key] = lastToken
+        if entry is None or entry[0] == "":
+            return None
+        try:
+            return json.loads(entry[0])
+        except ValueError:
+            return entry[0]
 
     def get_all(self):
-        return self.checkResult(self.request("GET", params={"action": "getAll"}))
+        latest = {}
+        for key, value, _ in self.fetchRows():
+            latest[key] = value
+        result = {}
+        for key, value in latest.items():
+            try:
+                decoded = json.loads(value)
+            except ValueError:
+                decoded = value
+            if decoded is not None and decoded != "":
+                result[key] = decoded
+        return result
 
     def delete(self, key):
-        return self.checkResult(self.request("POST", json={"action": "delete", "key": str(key)}))
+        key = str(key)
+        self.post(key, "null", uuid.uuid4().hex)
+        self.pending.pop(key, None)
+        return {"status": "success"}
 
 
 class LocalDB:
@@ -522,12 +576,23 @@ class AsyncInput:
 def buildDb(args):
     if args.local:
         return LocalDB(args.local)
-    return CloudDB(args.url or os.environ.get("FLIP_SCRIPT_URL") or DEFAULT_SCRIPT_URL)
+    csvUrl = args.csv_url or os.environ.get("FLIP_SHEET_CSV")
+    formUrl = args.form_url or os.environ.get("FLIP_FORM_URL")
+    entries = args.form_entries or os.environ.get("FLIP_FORM_ENTRIES")
+    if not (csvUrl and formUrl and entries):
+        raise DBError("未設定 Google Sheets 後端：需提供 --csv-url、--form-url、--form-entries")
+    parts = [e.strip() for e in entries.split(",")]
+    if len(parts) != 3 or not all(parts):
+        raise DBError("--form-entries 需為三個以逗號分隔的欄位編號，依序對應 key、value、token")
+    return SheetDB(csvUrl, formUrl, tuple(parts))
 
 
 def parseArgs(argv):
     parser = argparse.ArgumentParser(description="雲端翻牌桌遊")
-    parser.add_argument("--url", help="Google Apps Script 網址（亦可用環境變數 FLIP_SCRIPT_URL）")
+    parser.add_argument("--csv-url", help="公開為 CSV 的試算表網址（亦可用環境變數 FLIP_SHEET_CSV）")
+    parser.add_argument("--form-url", help="表單的 formResponse 網址（亦可用環境變數 FLIP_FORM_URL）")
+    parser.add_argument("--form-entries", metavar="KEY,VALUE,TOKEN",
+                        help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES）")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)
@@ -648,12 +713,12 @@ def main(argv=None):
     print("=== 雲端翻牌桌遊 (連線版) ===")
     print("提示：放置時請指定顏色，0/b=黑(■), 1/w=白(□)\n範例：A1 0")
 
-    db = buildDb(args)
     try:
+        db = buildDb(args)
         db.ping()
     except DBError as e:
         print(f"\n無法使用資料庫: {e}")
-        print("可改用 --url 指定新的 Apps Script 網址，或用 --local 進行本機測試。")
+        print("請檢查 --csv-url、--form-url、--form-entries 設定，或用 --local 進行本機測試。")
         return 1
 
     name = input("請輸入你的暱稱: ").strip() or f"Player{random.randint(100, 999)}"

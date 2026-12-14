@@ -1,6 +1,12 @@
+import csv
+import http.server
+import importlib.util
+import io
 import os
 import tempfile
+import threading
 import unittest
+import urllib.parse
 from unittest import mock
 
 from flipgame import cli as main
@@ -167,21 +173,123 @@ class DbErrorTest(unittest.TestCase):
                 main.gameLoop(gm, "A", "room")
         self.assertGreaterEqual(draw.call_count, 1)
 
-    def testCloudBadJson(self):
-        class R:
-            def raise_for_status(self):
+
+class FakeSheetServer:
+    def __init__(self):
+        self.rows = []
+        self.visible = None
+        self.postStatus = 200
+        self.rawCsv = None
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
                 pass
 
-            def json(self):
-                raise ValueError
+            def do_GET(self):
+                if outer.rawCsv is not None:
+                    body = outer.rawCsv.encode("utf-8")
+                else:
+                    rows = outer.rows if outer.visible is None else outer.rows[:outer.visible]
+                    out = io.StringIO()
+                    writer = csv.writer(out)
+                    writer.writerow(["Timestamp", "key", "value", "token"])
+                    for r in rows:
+                        writer.writerow(["t"] + list(r))
+                    body = out.getvalue().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
-        fake = mock.Mock()
-        fake.RequestException = Exception
-        fake.request.return_value = R()
-        db = main.CloudDB.__new__(main.CloudDB)
-        db.requests, db.url = fake, "u"
+            def do_POST(self):
+                length = int(self.headers["Content-Length"])
+                form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8"))
+                if outer.postStatus == 200:
+                    outer.rows.append((form["entry.1"][0], form["entry.2"][0], form["entry.3"][0]))
+                self.send_response(outer.postStatus)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@unittest.skipUnless(importlib.util.find_spec("requests"), "需要 requests")
+class SheetDbTest(unittest.TestCase):
+    def setUp(self):
+        self.server = FakeSheetServer()
+        self.addCleanup(self.server.close)
+
+    def makeDb(self):
+        return main.SheetDB(self.server.url, self.server.url, ("entry.1", "entry.2", "entry.3"))
+
+    def testRoundTrip(self):
+        db = self.makeDb()
+        db.ping()
+        self.assertIsNone(db.get("room"))
+        db.set("room", {"players": ["甲", "乙"], "turn": 1})
+        self.assertEqual(db.get("room"), {"players": ["甲", "乙"], "turn": 1})
+        self.assertEqual(db.get_all(), {"room": {"players": ["甲", "乙"], "turn": 1}})
+
+    def testStaleCsvKeepsOwnWrite(self):
+        db = self.makeDb()
+        db.set("room", {"v": 1})
+        self.server.visible = 0
+        self.assertEqual(db.get("room"), {"v": 1})
+        self.server.visible = None
+        self.assertEqual(db.get("room"), {"v": 1})
+        self.assertEqual(db.pending, {})
+
+    def testOtherWriterWins(self):
+        a, b = self.makeDb(), self.makeDb()
+        a.set("room", {"v": 1})
+        self.assertEqual(b.get("room"), {"v": 1})
+        b.set("room", {"v": 2})
+        self.assertEqual(a.get("room"), {"v": 2})
+
+    def testDelete(self):
+        db = self.makeDb()
+        db.set("room", {"v": 1})
+        db.delete("room")
+        self.assertIsNone(db.get("room"))
+        self.assertEqual(db.get_all(), {})
+
+    def testNonCsvResponse(self):
+        self.server.rawCsv = "<html>Sign in</html>"
+        with self.assertRaises(main.DBError):
+            self.makeDb().ping()
+
+    def testPostRejected(self):
+        self.server.postStatus = 400
+        with self.assertRaises(main.DBError):
+            self.makeDb().set("room", {"v": 1})
+
+    def testConnectionError(self):
+        db = main.SheetDB("http://127.0.0.1:9/", "http://127.0.0.1:9/", ("a", "b", "c"))
         with self.assertRaises(main.DBError):
             db.ping()
+
+
+class BuildDbTest(unittest.TestCase):
+    def testMissingConfig(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(main.DBError):
+                main.buildDb(main.parseArgs([]))
+
+    def testBadEntries(self):
+        args = main.parseArgs(["--csv-url", "u", "--form-url", "f", "--form-entries", "entry.1,entry.2"])
+        with self.assertRaises(main.DBError):
+            main.buildDb(args)
+
+    def testLocal(self):
+        self.assertIsInstance(main.buildDb(main.parseArgs(["--local", "x.json"])), main.LocalDB)
 
 
 if __name__ == "__main__":
