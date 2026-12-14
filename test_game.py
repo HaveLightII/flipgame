@@ -174,6 +174,43 @@ class DbErrorTest(unittest.TestCase):
         self.assertGreaterEqual(draw.call_count, 1)
 
 
+class MissingStateTest(unittest.TestCase):
+    def testMissingStateRetriesThenStops(self):
+        gm = makeGame()
+        calls = {"n": 0}
+
+        def vanishing(key):
+            calls["n"] += 1
+            return None
+
+        with mock.patch.object(gm.db, "get", vanishing), mock.patch.object(main, "drawFrame"), \
+                mock.patch.object(main.time, "sleep"):
+            main.gameLoop(gm, "A", "room")
+        self.assertEqual(calls["n"], main.MAX_FAILURES)
+
+    def testMissingStateRecovers(self):
+        gm = makeGame()
+        real = gm.db.get
+        seq = {"n": 0}
+
+        def flaky(key):
+            seq["n"] += 1
+            return None if seq["n"] <= 2 else real(key)
+
+        stops = {"n": 0}
+
+        def fakeSleep(_):
+            stops["n"] += 1
+            if stops["n"] >= 4:
+                raise KeyboardInterrupt
+
+        with mock.patch.object(gm.db, "get", flaky), mock.patch.object(main, "drawFrame") as draw, \
+                mock.patch.object(main.time, "sleep", fakeSleep):
+            with self.assertRaises(KeyboardInterrupt):
+                main.gameLoop(gm, "A", "room")
+        self.assertGreaterEqual(draw.call_count, 1)
+
+
 class FakeSheetServer:
     def __init__(self):
         self.rows = []
@@ -246,6 +283,28 @@ class SheetDbTest(unittest.TestCase):
         self.server.visible = None
         self.assertEqual(db.get("room"), {"v": 1})
         self.assertEqual(db.pending, {})
+
+    def testOlderSnapshotIgnored(self):
+        a, b = self.makeDb(), self.makeDb()
+        a.set("room", {"v": 1})
+        self.assertEqual(b.get("room"), {"v": 1})
+        b.set("room", {"v": 2})
+        self.assertEqual(b.get("room"), {"v": 2})
+        self.server.visible = 0
+        self.assertEqual(b.get("room"), {"v": 2})
+        self.assertEqual(a.get("room"), {"v": 1})
+        self.server.visible = None
+        self.assertEqual(a.get("room"), {"v": 2})
+
+    def testShrunkenSheetAcceptedAfterManyReads(self):
+        db = self.makeDb()
+        db.set("room", {"v": 1})
+        db.get("room")
+        self.server.rows.clear()
+        with mock.patch.object(main, "MAX_STALE_READS", 2):
+            self.assertEqual(db.get("room"), {"v": 1})
+            self.assertEqual(db.get("room"), {"v": 1})
+            self.assertIsNone(db.get("room"))
 
     def testOtherWriterWins(self):
         a, b = self.makeDb(), self.makeDb()

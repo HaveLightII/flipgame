@@ -5,7 +5,7 @@
 ## 安裝
 
 ```
-pip install packages/flipgame-0.2.2-py3-none-any.whl
+pip install packages/flipgame-0.2.3-py3-none-any.whl
 ```
 
 ## 執行

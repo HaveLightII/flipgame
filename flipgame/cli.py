@@ -16,6 +16,7 @@ import uuid
 REQUEST_TIMEOUT = 15
 POLL_SECONDS = 2
 MAX_FAILURES = 5
+MAX_STALE_READS = 30
 DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv"
 DEFAULT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse"
 DEFAULT_FORM_ENTRIES = ("entry.1477496824", "entry.1953206184", "entry.2135558636")
@@ -43,6 +44,8 @@ class SheetDB:
         self.entries = entries
         self.seen = {}
         self.pending = {}
+        self.lastRows = []
+        self.staleReads = 0
 
     def fetchRows(self):
         try:
@@ -56,13 +59,21 @@ class SheetDB:
             raise DBError("CSV 不是 UTF-8 編碼")
         rows = list(csv.reader(io.StringIO(text)))
         if not rows:
-            return []
+            return self.acceptRows([])
         header = [h.strip().lower() for h in rows[0]]
         try:
             idx = [header.index(n) for n in ("key", "value", "token")]
         except ValueError:
             raise DBError("CSV 缺少 key/value/token 欄位（網址可能未公開為 CSV，或表單題目標題不符）")
-        return [tuple(r[i] if i < len(r) else "" for i in idx) for r in rows[1:]]
+        return self.acceptRows([tuple(r[i] if i < len(r) else "" for i in idx) for r in rows[1:]])
+
+    def acceptRows(self, rows):
+        if len(rows) < len(self.lastRows) and self.staleReads < MAX_STALE_READS:
+            self.staleReads += 1
+            return self.lastRows
+        self.staleReads = 0
+        self.lastRows = rows
+        return rows
 
     def ping(self):
         self.fetchRows()
@@ -680,11 +691,16 @@ def gameLoop(gm, name, room_id):
             print(f"\n連線異常 ({failures}/{MAX_FAILURES}): {e}")
             time.sleep(POLL_SECONDS)
             continue
-        failures = 0
 
         if not state:
-            print("無法讀取房間資料，可能已被刪除。")
-            return
+            failures += 1
+            if failures >= MAX_FAILURES:
+                print("無法讀取房間資料，可能已被刪除。")
+                return
+            print(f"\n讀不到房間資料 ({failures}/{MAX_FAILURES})，重試中...")
+            time.sleep(POLL_SECONDS)
+            continue
+        failures = 0
 
         isMyTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
         hint = ""

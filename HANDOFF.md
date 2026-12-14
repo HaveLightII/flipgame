@@ -4,9 +4,9 @@
 - 終端機翻牌桌遊，4x4 棋盤、2 至 4 人，輪流「座標 顏色」放牌（例 `C3 b`）。套件名 `flipgame`，入口 `flipgame` 或 `python -m flipgame`，原始碼 `flipgame/cli.py`，測試 `test_game.py`。
 - 使用者環境：Termux（路徑 `/data/data/com.termux/files/home/gits/翻牌遊戲`），shell 為 zsh，repo 分支 `main`。偏好以 `.patch` 交付，用 `git am` 套用。
 
-## 目前狀態（版本 0.2.2）
-- 使用者已套用 `flipgame-sheets-backend.patch`、`flipgame-default-backend.patch`、`flipgame-default-entries.patch`，`python -m unittest -v test_game` 共 26 項全過（使用者端輸出）。
-- 尚未完成：使用者端 `pip install flipgame-0.2.2-py3-none-any.whl` 失敗，原因是 whl 尚未放入專案根目錄（錯誤 `No such file or directory`）。已另行提供 `flipgame-0.2.2-py3-none-any.whl` 與 `flipgame-0.2.2.zip`（皆未納入補丁）；建議放入 `packages/` 後以 `pip installation files` 提交。
+## 目前狀態（版本 0.2.3）
+- 使用者已套用 `flipgame-sheets-backend.patch`、`flipgame-default-backend.patch`、`flipgame-default-entries.patch`，`python -m unittest -v test_game` 共 26 項全過（使用者端輸出，0.2.2）；0.2.3 補丁在沙箱為 30 項全過。
+- 尚未完成：使用者端 `pip install flipgame-0.2.2-py3-none-any.whl` 失敗，原因是 whl 尚未放入專案根目錄（錯誤 `No such file or directory`）。已另行提供 `flipgame-0.2.3-py3-none-any.whl` 與 `flipgame-0.2.3.zip`（皆未納入補丁）；建議放入 `packages/` 後以 `pip installation files` 提交。
 
 ## 後端設計：公開 CSV 的 Google Sheets
 - 讀取：公開 CSV 網址；寫入：綁定該試算表的 Google 表單 POST 到 `formResponse`。
@@ -20,6 +20,14 @@
 - `buildDb` 優先順序：命令列參數 `--csv-url`、`--form-url`、`--form-entries`，其次環境變數 `FLIP_SHEET_CSV`、`FLIP_FORM_URL`、`FLIP_FORM_ENTRIES`，最後內建預設。
 - 未指定 entries：`formUrl` 等於 `DEFAULT_FORM_URL` 時用 `DEFAULT_FORM_ENTRIES`，否則呼叫 `discoverEntries(formUrl)`，將網址改為 `/viewform` 後抓頁面，先以 `name="entry.數字"` 取前三個不重複編號，失敗再解析 `FB_PUBLIC_LOAD_DATA_`，仍非三個則丟 `DBError`。
 - `--local [PATH]` 改用本機 JSON（預設 `flipgame_local.json`）。
+
+## 實測回報的問題與修正（0.2.3）
+- 現象：使用者以兩個終端機（玩家 `test`、`tt`，房間密語 `test`）對戰，`tt` 加入後出現「人滿了！由 test 進行王牌設置」，`test` 輸入王牌 1 `A1 0`、王牌 2 `A2 1` 後印出「無法讀取房間資料，可能已被刪除。」並結束（返回 shell `~ $`）。
+- 已確認：程式從不呼叫 `delete`，`get` 回傳 `None` 只可能是 CSV 中該 key 沒有任何列，或最後一列 value 為 `null` 或空字串。
+- 推測原因（未用真實 Google 驗證）：公開 CSV 回傳了比先前更舊的快照（列數變少，缺少房間列），`get` 得到 `None`，`gameLoop` 一遇 `None` 立即結束。沙箱以假伺服器重現此行為。
+- 修正：`SheetDB.acceptRows` 保證列數單調，新快照列數少於已見快照時回傳先前快照，連續 `MAX_STALE_READS=30` 次後才接受（容許試算表被手動清空）；`gameLoop` 讀到空狀態改為計入 `MAX_FAILURES=5` 次連續失敗才結束，期間印出「讀不到房間資料 (n/5)，重試中...」。
+- 新增測試：`testOlderSnapshotIgnored`、`testShrunkenSheetAcceptedAfterManyReads`、`MissingStateTest` 兩項。
+- 未確認：使用者貼上的畫面左右兩欄交錯，推測為兩個終端機輸出一併貼上，非程式版面錯誤；未驗證。若修正後仍出現相同訊息，需請使用者提供試算表中 key 為 `test` 的各列（key、value、token）。
 
 ## 測試
 - `BuildDbTest`：`testDefaultBackend`、`testCustomFormDiscoversEntries`、`testExplicitEntriesSkipDiscovery`、`testDiscoverEntries`、`testDiscoverEntriesFromLoadData`、`testDiscoverEntriesFails`、`testBadEntries`、`testLocal`。
