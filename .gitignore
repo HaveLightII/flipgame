@@ -3,3 +3,6 @@
 __pycache__/
 flipgame_local.json
 *.tmp
+build/
+dist/
+*.egg-info/
