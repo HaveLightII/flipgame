@@ -18,6 +18,7 @@ POLL_SECONDS = 2
 MAX_FAILURES = 5
 DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv"
 DEFAULT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse"
+DEFAULT_FORM_ENTRIES = ("entry.1477496824", "entry.1953206184", "entry.2135558636")
 
 
 class DBError(Exception):
@@ -612,6 +613,8 @@ def buildDb(args):
         if len(parts) != 3 or not all(parts):
             raise DBError("--form-entries 需為三個以逗號分隔的欄位編號，依序對應 key、value、token")
         parts = tuple(parts)
+    elif formUrl == DEFAULT_FORM_URL:
+        parts = DEFAULT_FORM_ENTRIES
     else:
         parts = discoverEntries(formUrl)
     return SheetDB(csvUrl, formUrl, parts)
@@ -622,7 +625,7 @@ def parseArgs(argv):
     parser.add_argument("--csv-url", help="公開為 CSV 的試算表網址（亦可用環境變數 FLIP_SHEET_CSV），預設為內建後端")
     parser.add_argument("--form-url", help="表單的 formResponse 網址（亦可用環境變數 FLIP_FORM_URL），預設為內建後端")
     parser.add_argument("--form-entries", metavar="KEY,VALUE,TOKEN",
-                        help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES），未指定時自動從表單解析")
+                        help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES），使用內建表單時為預設編號，自訂表單未指定時自動從表單解析")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)

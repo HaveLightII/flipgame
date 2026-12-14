@@ -279,13 +279,20 @@ class SheetDbTest(unittest.TestCase):
 
 class BuildDbTest(unittest.TestCase):
     def testDefaultBackend(self):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(main, "discoverEntries") as discover:
+            db = main.buildDb(main.parseArgs([]))
+        discover.assert_not_called()
+        self.assertEqual(db.csvUrl, main.DEFAULT_CSV_URL)
+        self.assertEqual(db.formUrl, main.DEFAULT_FORM_URL)
+        self.assertEqual(db.entries, main.DEFAULT_FORM_ENTRIES)
+
+    def testCustomFormDiscoversEntries(self):
         entries = ("entry.1", "entry.2", "entry.3")
         with mock.patch.dict(os.environ, {}, clear=True), \
                 mock.patch.object(main, "discoverEntries", return_value=entries) as discover:
-            db = main.buildDb(main.parseArgs([]))
-        discover.assert_called_once_with(main.DEFAULT_FORM_URL)
-        self.assertEqual(db.csvUrl, main.DEFAULT_CSV_URL)
-        self.assertEqual(db.formUrl, main.DEFAULT_FORM_URL)
+            db = main.buildDb(main.parseArgs(["--form-url", "https://x/formResponse"]))
+        discover.assert_called_once_with("https://x/formResponse")
         self.assertEqual(db.entries, entries)
 
     def testExplicitEntriesSkipDiscovery(self):
