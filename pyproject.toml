@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flipgame"
+version = "0.1.0"
+description = "雲端翻牌桌遊（終端機 CLI）"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["requests"]
+
+[project.scripts]
+flipgame = "flipgame.cli:main"
+
+[tool.setuptools]
+packages = ["flipgame"]

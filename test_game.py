@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import main
+from flipgame import cli as main
 
 
 def makeGame(players=("A", "B")):
