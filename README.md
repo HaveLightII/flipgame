@@ -5,16 +5,19 @@
 ## 安裝
 
 ```
-pip install flipgame-0.2.0-py3-none-any.whl
+pip install packages/flipgame-0.2.1-py3-none-any.whl
 ```
 
 ## 執行
 
 ```
-flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
+flipgame
 flipgame --local
 python -m flipgame
+flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
 ```
+
+預設使用內建的公開後端（專案 Google 表單與公開 CSV），所有安裝者直接執行 `flipgame` 即可；欄位編號於啟動時自動從表單頁面解析。以下參數僅在改用自己的後端時需要。
 
 - `--csv-url`：公開為 CSV 的試算表網址，亦可用環境變數 `FLIP_SHEET_CSV`。
 - `--form-url`：表單的 `formResponse` 網址，亦可用環境變數 `FLIP_FORM_URL`。

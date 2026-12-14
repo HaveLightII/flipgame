@@ -5,6 +5,7 @@ import json
 import os
 import queue
 import random
+import re
 import sys
 import threading
 import time
@@ -15,6 +16,8 @@ import uuid
 REQUEST_TIMEOUT = 15
 POLL_SECONDS = 2
 MAX_FAILURES = 5
+DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv"
+DEFAULT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse"
 
 
 class DBError(Exception):
@@ -573,26 +576,53 @@ class AsyncInput:
 
 # --- 主程式 ---
 
+def discoverEntries(formUrl):
+    try:
+        import requests
+    except ImportError:
+        raise SystemExit("缺少 requests，請先執行: python -m pip install requests")
+    pageUrl = formUrl.rsplit("/", 1)[0] + "/viewform"
+    try:
+        response = requests.get(pageUrl, timeout=REQUEST_TIMEOUT)
+        response.raise_for_status()
+        html = response.text
+    except requests.RequestException as e:
+        raise DBError(f"無法讀取表單以取得欄位編號: {e}")
+    ids = list(dict.fromkeys(re.findall(r'name="entry\.(\d+)"', html)))
+    if len(ids) < 3:
+        match = re.search(r"FB_PUBLIC_LOAD_DATA_\s*=\s*(.*?);\s*</script>", html, re.S)
+        try:
+            items = json.loads(match.group(1))[1][1]
+            ids = [str(item[4][0][0]) for item in items if item[4]]
+        except (AttributeError, ValueError, IndexError, TypeError):
+            ids = []
+    if len(ids) != 3:
+        raise DBError("無法自動解析表單欄位編號，請改用 --form-entries 指定")
+    return tuple(f"entry.{i}" for i in ids)
+
+
 def buildDb(args):
     if args.local:
         return LocalDB(args.local)
-    csvUrl = args.csv_url or os.environ.get("FLIP_SHEET_CSV")
-    formUrl = args.form_url or os.environ.get("FLIP_FORM_URL")
+    csvUrl = args.csv_url or os.environ.get("FLIP_SHEET_CSV") or DEFAULT_CSV_URL
+    formUrl = args.form_url or os.environ.get("FLIP_FORM_URL") or DEFAULT_FORM_URL
     entries = args.form_entries or os.environ.get("FLIP_FORM_ENTRIES")
-    if not (csvUrl and formUrl and entries):
-        raise DBError("未設定 Google Sheets 後端：需提供 --csv-url、--form-url、--form-entries")
-    parts = [e.strip() for e in entries.split(",")]
-    if len(parts) != 3 or not all(parts):
-        raise DBError("--form-entries 需為三個以逗號分隔的欄位編號，依序對應 key、value、token")
-    return SheetDB(csvUrl, formUrl, tuple(parts))
+    if entries:
+        parts = [e.strip() for e in entries.split(",")]
+        if len(parts) != 3 or not all(parts):
+            raise DBError("--form-entries 需為三個以逗號分隔的欄位編號，依序對應 key、value、token")
+        parts = tuple(parts)
+    else:
+        parts = discoverEntries(formUrl)
+    return SheetDB(csvUrl, formUrl, parts)
 
 
 def parseArgs(argv):
     parser = argparse.ArgumentParser(description="雲端翻牌桌遊")
-    parser.add_argument("--csv-url", help="公開為 CSV 的試算表網址（亦可用環境變數 FLIP_SHEET_CSV）")
-    parser.add_argument("--form-url", help="表單的 formResponse 網址（亦可用環境變數 FLIP_FORM_URL）")
+    parser.add_argument("--csv-url", help="公開為 CSV 的試算表網址（亦可用環境變數 FLIP_SHEET_CSV），預設為內建後端")
+    parser.add_argument("--form-url", help="表單的 formResponse 網址（亦可用環境變數 FLIP_FORM_URL），預設為內建後端")
     parser.add_argument("--form-entries", metavar="KEY,VALUE,TOKEN",
-                        help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES）")
+                        help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES），未指定時自動從表單解析")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)

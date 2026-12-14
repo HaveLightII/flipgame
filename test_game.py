@@ -278,10 +278,46 @@ class SheetDbTest(unittest.TestCase):
 
 
 class BuildDbTest(unittest.TestCase):
-    def testMissingConfig(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
+    def testDefaultBackend(self):
+        entries = ("entry.1", "entry.2", "entry.3")
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(main, "discoverEntries", return_value=entries) as discover:
+            db = main.buildDb(main.parseArgs([]))
+        discover.assert_called_once_with(main.DEFAULT_FORM_URL)
+        self.assertEqual(db.csvUrl, main.DEFAULT_CSV_URL)
+        self.assertEqual(db.formUrl, main.DEFAULT_FORM_URL)
+        self.assertEqual(db.entries, entries)
+
+    def testExplicitEntriesSkipDiscovery(self):
+        with mock.patch.object(main, "discoverEntries") as discover:
+            db = main.buildDb(main.parseArgs(["--form-entries", "entry.7,entry.8,entry.9"]))
+        discover.assert_not_called()
+        self.assertEqual(db.entries, ("entry.7", "entry.8", "entry.9"))
+
+    def testDiscoverEntries(self):
+        class Resp:
+            text = '<input name="entry.11"><input name="entry.22"><input name="entry.33"><input name="entry.11">'
+            def raise_for_status(self): pass
+        with mock.patch("requests.get", return_value=Resp()) as get:
+            result = main.discoverEntries("https://docs.google.com/forms/d/e/ID/formResponse")
+        self.assertEqual(result, ("entry.11", "entry.22", "entry.33"))
+        self.assertEqual(get.call_args[0][0], "https://docs.google.com/forms/d/e/ID/viewform")
+
+    def testDiscoverEntriesFromLoadData(self):
+        class Resp:
+            text = '<script>var FB_PUBLIC_LOAD_DATA_ = [null,[null,[[1,"Key",null,0,[[111]]],[2,"Value",null,0,[[222]]],[3,"Token",null,0,[[333]]]]]];</script>'
+            def raise_for_status(self): pass
+        with mock.patch("requests.get", return_value=Resp()):
+            result = main.discoverEntries("https://docs.google.com/forms/d/e/ID/formResponse")
+        self.assertEqual(result, ("entry.111", "entry.222", "entry.333"))
+
+    def testDiscoverEntriesFails(self):
+        class Resp:
+            text = "<html></html>"
+            def raise_for_status(self): pass
+        with mock.patch("requests.get", return_value=Resp()):
             with self.assertRaises(main.DBError):
-                main.buildDb(main.parseArgs([]))
+                main.discoverEntries("https://docs.google.com/forms/d/e/ID/formResponse")
 
     def testBadEntries(self):
         args = main.parseArgs(["--csv-url", "u", "--form-url", "f", "--form-entries", "entry.1,entry.2"])
