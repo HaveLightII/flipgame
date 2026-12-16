@@ -1,21 +1,76 @@
 # flipgame
 
+4x4 翻牌桌遊，2 至 4 人。每放一張牌，四周的牌就翻面；湊出整條同面的線即可得分並搶走王牌。以 Google 表單與試算表作為雲端後端，不需自架伺服器。
+
 ## About
 
-4x4 翻牌桌遊，2 至 4 人，以 Google 表單與試算表作為雲端後端。
-
-- App（Tauri 2）與網頁版：`src/index.html`，支援單機熱座與連線對戰。
-- 終端機 CLI：`flipgame/`。
-- CLI 與網頁版的房間 key 格式不同，無法同房對戰。
+- 4x4 棋盤、2 至 4 人，支援單機熱座與連線對戰。
+- 三種使用方式：網頁版、Tauri 2 App（桌面與 Android）、Python 終端機 CLI。
+- 連線以 Google 表單寫入、公開試算表讀取，無需自架伺服器。
+- 網頁版與 CLI 的房間 key 格式不同，無法同房對戰。
 - 後端試算表為公開資料，請勿使用真實姓名或重要密碼作為暱稱與密語。
+- 授權：GPL-3.0-or-later。
 
-## 安裝
+## 下載
+
+預先建置的檔案放在 [Releases](https://github.com/HaveLightII/flipgame/releases)。
+
+| 檔案 | 平台 | 備註 |
+| --- | --- | --- |
+| `flipgame_0.1.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.1.0_amd64.deb`，執行檔為 `flipgame-app` |
+| `app-universal-release-unsigned.apk` | Android | 未簽署，需先自行簽署才能安裝 |
+
+## 遊戲規則
+
+1. 棋盤 4x4，2 至 4 人。人滿後隨機一人先設置兩張王牌（各選位置與面），之後由下一位開始輪流出牌。
+2. 出牌：選一個空格與面（黑或白）放下，上下左右相鄰的牌全部翻面，王牌也會翻。
+3. 任一橫、直、斜線的四張牌同面，整組牌被移除，出牌者得 1 分（一次多條線仍只得 1 分）。被移除的王牌歸出牌者。
+4. 兩張王牌都被取走後：持有王牌的人只剩 1 人（或 0 人）則結束；剩 2 人時，分差大於「房間人數 / 2 + 1」則結束，否則沒有王牌的人淘汰，繼續決戰。
+5. 結束時，在持有王牌的玩家中分數最高者獲勝。棋盤全滿且未結束時，在剩餘玩家中以最高分結算。
+
+## 專案結構
+
+| 路徑 | 說明 |
+| --- | --- |
+| `src/index.html` | 網頁版與 Tauri 前端（單一檔案），含單機熱座與連線對戰、五種主題 |
+| `src-tauri/` | Tauri 2 專案設定（識別碼 `com.havelight.flipgame`） |
+| `android/MainActivity.kt` | Android 用的 MainActivity，`tauri android init` 後需覆蓋 |
+| `app-icon.svg` | App 圖示來源，由 `tauri icon` 產生各尺寸圖示 |
+| `flipgame/` | 終端機 CLI（Python） |
+| `test_game.py` | CLI 的單元測試 |
+| `packages/` | 歷來建置的 wheel 與 sdist |
+
+## 網頁版與 App
+
+網頁版為單一檔案 `src/index.html`，可直接以瀏覽器開啟；單機熱座不需網路，連線對戰需能連到 `https://docs.google.com`。
+
+### 建置 Tauri App
+
+需求：Node.js、Rust 工具鏈，以及 [Tauri 2 的系統相依套件](https://v2.tauri.app/start/prerequisites/)。
+
+```
+npm ci
+npm run tauri build
+```
+
+Android：
+
+```
+npm run tauri android init
+cp android/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/havelight/flipgame/
+npm run tauri icon app-icon.svg
+npm run tauri android build
+```
+
+## CLI
+
+### 安裝
 
 ```
 pip install packages/flipgame-0.2.3-py3-none-any.whl
 ```
 
-## 執行
+### 執行
 
 ```
 flipgame
@@ -48,6 +103,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 - 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作；即時讀取是否較快尚未量測。
 - 同時寫入時，以試算表中較後面的一列為準。
+- 預建的 `.deb` 與 `.apk` 為 0.1.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
 
 ## 測試
 
