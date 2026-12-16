@@ -1,78 +1,49 @@
-# HANDOFF：翻牌遊戲（flipgame）
+# HANDOFF：翻牌遊戲（flipgame）網頁版與 CLI 即時讀取
 
 ## 專案
-- 終端機翻牌桌遊，4x4 棋盤、2 至 4 人，輪流「座標 顏色」放牌（例 `C3 b`）。套件名 `flipgame`，入口 `flipgame` 或 `python -m flipgame`，原始碼 `flipgame/cli.py`，測試 `test_game.py`。
-- 使用者環境：Termux（路徑 `/data/data/com.termux/files/home/gits/翻牌遊戲`），shell 為 zsh，repo 分支 `main`。偏好以 `.patch` 交付，用 `git am` 套用。
+- 4x4 翻牌桌遊，2 至 4 人。兩個形態：終端機 CLI（Python 套件 `flipgame`）與單一檔案網頁版 `flipgame.html`（專案 repo 內已存為 `index.html`，內容與 `flipgame.html` 相同）。
+- 使用者環境：repo 路徑 `/home/havelight/gits/flipgame`（由瀏覽器網址得知），瀏覽器為 Chrome，以 `file://` 直接開啟 HTML。曾用環境為 Termux。偏好以 `.patch` 交付，用 `git am` 套用。
+- 回覆語言為繁體中文（台灣用語），禁止表情符號。
 
-## 目前狀態（版本 0.4.0）
-- 使用者已套用 `flipgame-sheets-backend.patch`、`flipgame-default-backend.patch`、`flipgame-default-entries.patch`，`python -m unittest -v test_game` 共 26 項全過（使用者端輸出，0.2.2）；使用者回報 0.2.3 後遊戲正常運作，安裝檔已存入 `packages/`；使用者提供的終端截圖顯示遊戲正常運作；0.3.0 已交付；0.4.0 補丁在沙箱為 54 項全過。
-- 尚未完成：使用者端 `pip install flipgame-0.2.2-py3-none-any.whl` 失敗，原因是 whl 尚未放入專案根目錄（錯誤 `No such file or directory`）。已另行提供 `flipgame-0.4.0-py3-none-any.whl` 與 `flipgame-0.4.0.zip`（皆未納入補丁）；建議放入 `packages/` 後以 `pip installation files` 提交。
+## 遊戲規則（取自 `cli.py`，網頁版照此實作）
+- 人滿後隨機一人設置兩張王牌（各選位置與面），之後由下一位開始輪流出牌。
+- 出牌：選空格與面，上下左右相鄰牌全部翻面（含王牌）。
+- 任一橫、直、斜線四張同面，整組移除，出牌者得 1 分（多條線仍 1 分）；被移除的王牌歸出牌者（`kings_held`、`kings_taken_count`）。
+- 兩張王牌都被取走後：持有王牌者 0 或 1 人則結束；剛好 2 人時，分差大於 `max_players/2+1` 則結束，否則無王牌者淘汰（`players` 縮減，`all_players` 保留原名單）並繼續；3 人以上不結束。
+- 面：`side` 0 為黑（CLI 符號 `#`），1 為白（CLI 符號 `o`）。
 
-## 後端設計：公開 CSV 的 Google Sheets
-- 讀取：公開 CSV 網址；寫入：綁定該試算表的 Google 表單 POST 到 `formResponse`。
-- 表單三個必填簡答題，標題依序 `key`、`value`、`token`；每次寫入新增一列，同一 key 取最後一列，刪除寫入 value `null`。
-- `SheetDB(csvUrl, formUrl, entries)` 介面：`ping`、`get`、`set`、`get_all`、`delete`。讀取以 `csv` 模組依標題找欄位，附 `_` 時間參數與 `Cache-Control: no-cache`。寫入後 CSV 尚未出現自己的 token 且他人未寫入新列時，`get` 回傳本機暫存值。
+## 網頁版 `flipgame.html` 現況
+- 首頁並列「單機熱座」（2 至 4 人，自訂名稱，名稱不可重複）與「連線對戰」（暱稱、房間密語、建立房間時選人數；建立房間、加入房間）。
+- 操作：選黑或白，出牌階段點一格預放，再點同一格或按 Enter 放置（亦有「放置」按鈕）。設置王牌階段點空格選位置：點已選格取消，選滿兩格後點新格會取代最早選的，切換黑/白改最後選的那張，Enter 或「確認設置」確認。「取消選取」按鈕與 Esc 清除預放。
+- 預放牌外觀與實際牌相同，僅以實線黃銅外框與閃爍光圈區分；上方橫幅文字說明預放位置與顏色。
+- 主題下拉選單五種：經典墨綠（預設）、深色模式、圍棋木盤、夜光霓虹、紙雪淺色；選擇存入 `localStorage` 鍵 `flipTheme`，僅存本機。
+- 與原規則的偏離：棋盤全滿且未結束時，在剩餘玩家中以最高分結算（原程式未處理，可能卡死）。
+- 資料結構與 CLI 0.4.0 一致（無 `room_id` 欄位，房間 key 為密語的雜湊）。
 
-## 內建預設後端（所有安裝者共用）
-- `DEFAULT_CSV_URL`：`https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv`
-- `DEFAULT_FORM_URL`：`https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse`
-- `DEFAULT_FORM_ENTRIES`：`entry.1477496824`（Key）、`entry.1953206184`（Value）、`entry.2135558636`（Token）。來源為使用者提供的瀏覽器開發者工具 Form Data 截圖。
-- `buildDb` 優先順序：命令列參數 `--csv-url`、`--form-url`、`--form-entries`，其次環境變數 `FLIP_SHEET_CSV`、`FLIP_FORM_URL`、`FLIP_FORM_ENTRIES`，最後內建預設。
-- 未指定 entries：`formUrl` 等於 `DEFAULT_FORM_URL` 時用 `DEFAULT_FORM_ENTRIES`，否則呼叫 `discoverEntries(formUrl)`，將網址改為 `/viewform` 後抓頁面，先以 `name="entry.數字"` 取前三個不重複編號，失敗再解析 `FB_PUBLIC_LOAD_DATA_`，仍非三個則丟 `DBError`。
-- `--local [PATH]` 改用本機 JSON（預設 `flipgame_local.json`）。
+## 連線後端（網頁版）
+- 寫入：Google 表單 `https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse`，欄位 `entry.1477496824`（key）、`entry.1953206184`（value）、`entry.2135558636`（token），以 `fetch` 的 `mode: "no-cors"` 送出，因此網頁拿不到 HTTP 狀態碼，寫入失敗不會顯示明確錯誤。
+- 讀取：試算表 ID `1wBZuvonm2WYIg2oDPPI-G-vstymGHuZKciJmxRVy0o8`，分頁「表單回覆 1」，以 `gviz/tq` 的 JSONP（`tqx=out:json;responseHandler:<函式>&sheet=<分頁>&headers=1`）載入 `<script>` 取得，輪詢間隔 2 秒，讀取逾時 12 秒。欄位依標頭 key、value、token 對應，找不到時退回 B、C、D 欄。
+- 房間 key：`PBKDF2-SHA256(密語, 鹽 "flipgame-room-v1", 100000 次)` 的 32 位元組十六進位字串（Web Crypto 實作，需安全環境，`file://` 可用）。
+- 讀取列數單調保護（`MAX_STALE=30`）與「寫入後尚未出現自己的 token 時回傳本機暫存值」的邏輯，皆從 CLI 移植。
+- 原先讀取公開 CSV（`.../pub?output=csv`）失敗的原因：使用者的開發者工具截圖顯示請求取得 `307 Temporary Redirect`、`Content-Length: 0`，請求標為失敗，瀏覽器回報 `Failed to fetch`；推定為跨來源限制（轉址回應無允許跨來源標頭），未取得 Console 原文。
+- 使用者回報：單機模式正常；改用 ID 讀取後表示「問題解決了」。
+- 該試算表（含 CSV 發布）可被未登入者檢視，所有房間的對局內容與暱稱公開可見。
 
-## 實測回報的問題與修正（0.2.3）
-- 現象：使用者以兩個終端機（玩家 `test`、`tt`，房間密語 `test`）對戰，`tt` 加入後出現「人滿了！由 test 進行王牌設置」，`test` 輸入王牌 1 `A1 0`、王牌 2 `A2 1` 後印出「無法讀取房間資料，可能已被刪除。」並結束（返回 shell `~ $`）。
-- 已確認：程式從不呼叫 `delete`，`get` 回傳 `None` 只可能是 CSV 中該 key 沒有任何列，或最後一列 value 為 `null` 或空字串。
-- 推測原因（未用真實 Google 驗證）：公開 CSV 回傳了比先前更舊的快照（列數變少，缺少房間列），`get` 得到 `None`，`gameLoop` 一遇 `None` 立即結束。沙箱以假伺服器重現此行為。
-- 修正：`SheetDB.acceptRows` 保證列數單調，新快照列數少於已見快照時回傳先前快照，連續 `MAX_STALE_READS=30` 次後才接受（容許試算表被手動清空）；`gameLoop` 讀到空狀態改為計入 `MAX_FAILURES=5` 次連續失敗才結束，期間印出「讀不到房間資料 (n/5)，重試中...」。
-- 新增測試：`testOlderSnapshotIgnored`、`testShrunkenSheetAcceptedAfterManyReads`、`MissingStateTest` 兩項。
-- 未確認：使用者貼上的畫面左右兩欄交錯，推測為兩個終端機輸出一併貼上，非程式版面錯誤；未驗證。若修正後仍出現相同訊息，需請使用者提供試算表中 key 為 `test` 的各列（key、value、token）。
+## CLI 現況（使用者提供的快照）
+- repo 最新提交 `626c2c9 index-5`（`index.html` 的提交）；`flipgame/cli.py` 為較舊版本：房間 key 為明文密語、無 `flipgame/tui.py`、無 `roomKey`。0.3.0 與 0.4.0 的內容僅存在 `packages/flipgame-0.4.0-py3-none-any.whl` 與 `.zip` 及 `HANDOFF.md` 的描述，尚未納入 repo 原始碼。
+- 因此 repo 目前的 CLI 與網頁版房間 key 不相容（明文對雜湊）；0.4.0 的 whl 與網頁版理論上相容，未驗證。
+- 讀取方式差異：CLI 讀發布的 CSV（可能有延遲），網頁版讀 `gviz` 即時介面。網頁版是否比 CLI 更順暢尚未量測，「較少延遲」只是推測。
 
-## 0.3.0 變更
-- 密語只存雜湊：`roomKey(roomId)` 以 `hashlib.pbkdf2_hmac("sha256", 密語, b"flipgame-room-v1", 100000)` 取十六進位字串作為 key，並以 `lru_cache` 快取（單次約 0.03 秒）。`check_room_exists`、`init_game`、`get_state`、`save_state` 皆用此 key；狀態內不再有 `room_id` 欄位。畫面上的「密語」與「房間」仍顯示使用者本機輸入的明文。
-- 相容性：舊版明文 key 的房間無法加入；試算表內舊的明文列需使用者自行刪除。固定鹽值只防止明文外洩，無法防止對弱密語的離線猜測。
-- 對齊：棋盤只用 ASCII，`COL_LABELS`、`ROW_LABELS` 為 ASCII，每格 ` 符號 ` 寬 3 欄；空格 `.`、`SYMBOL_SIDE_0 = "#"`、`SYMBOL_SIDE_1 = "o"`。分數列以 `displayWidth`（`unicodedata.east_asian_width`，W、F 算 2 欄）搭配 `padRight` 對齊中文暱稱；指示符號 `▶` 改 `>`，王牌數以「王」重複表示（原為 emoji）。
-- 符號稱呼：畫面與訊息不再出現黑、白、■、□；輸入接受 `0`、`b`、`#`（`#`）與 `1`、`w`、`o`（`o`，大小寫不拘）。已移除 `black`、`white`、`黑`、`白` 輸入別名。
-- 未確認：使用者端終端實際顯示未驗證；`o` 與數字 `0` 字形相近，是否需改符號未確認；若某些終端對 `#` 另有顯示，需使用者回報。
+## 本次產出：`flipgame-live-read.patch`
+- 內容：`SheetDB` 新增 `liveUrl`、`sheetName`，優先以 `https://docs.google.com/spreadsheets/d/<ID>/gviz/tq` 的 CSV 輸出讀取（參數 `tqx=out:csv`、`headers=1`、`sheet`、`_`），失敗（`DBError`）時退回公開 CSV；新增常數 `DEFAULT_SHEET_ID`、`DEFAULT_SHEET_NAME`；新增參數 `--sheet-id`、`--sheet-name`、`--no-live` 與環境變數 `FLIP_SHEET_ID`、`FLIP_SHEET_NAME`；使用自訂 `--csv-url` 或 `--form-url` 且未給 `--sheet-id` 時不啟用即時讀取；README 與測試同步更新。
+- 驗證（沙箱）：`python -m unittest test_game` 共 36 項全過；補丁的 `cli.py` 部分對 0.4.0 whl 內的 `cli.py` 以 `patch --dry-run` 可套用（有行號位移，無衝突）。
+- 未確認：沙箱無法連 Google，`gviz` 的 CSV 輸出格式（標頭列、欄位型別）與實際延遲未實測；失敗時每次輪詢會先試即時讀取再退回 CSV，請求次數加倍。
+- 套用：`git am flipgame-live-read.patch`（針對目前 repo）。
 
-## 0.4.0 變更：TUI 與說明書
-- 新模組 `flipgame/tui.py`：`session()` 在 Unix 以 `tty.setcbreak` 進入按鍵模式（保留 Ctrl+C），Windows 用 `msvcrt`；`readKey(timeout)` 回傳 `up/down/left/right/enter/esc/backspace/pgup/pgdn/home/end` 或單一字元（UTF-8 多位元組會組合）；`selectMenu`、`textPrompt`、`viewText`（可捲動）、`paint`、`displayWidth`、`padRight`、`wrapText`。`interactive()` 僅在 `session()` 內且 stdin、stdout 皆為終端機時為真，否則各函式退回文字輸入（`input()`），方便管線與測試。
-- `cli.py`：移除 `AsyncInput`（執行緒讀 `input()`），改以 `waitForKey(POLL_SECONDS)` 兼作輪詢間隔（非互動時為 `time.sleep`）。主選單 `lobby`：建立新房間、加入房間、說明書、離開；`createRoom`、`joinRoom` 以 `textPrompt` 打字輸入密語，人數用選單選 2 至 4 人；加入失敗直接回到密語輸入，Esc 返回主選單。暱稱以 `readName` 打字輸入，Esc 結束程式。
-- 出牌：`pickMove` 以方向鍵移動游標（`render_board(state, cursor, marks)` 以反白顯示，`marks` 為設置王牌時尚未送出的暫放牌），Enter 後由 `chooseSide` 左右鍵選符號；回傳 `(格子索引, 面)` 後轉成 `"A1 0"` 字串交給原有 `place_king_setup`、`play_turn`，規則程式碼未動。設置王牌連續兩次，第二張按 Esc 取消第一張。
-- 等待或觀戰時 Esc 離開；遊戲結束後以左右鍵選「重新開始」「離開」（原本輸入 `r`）。
-- 說明書：`manualText()` 依程式現有規則撰寫（設置、翻面、連線計分、王牌、結束條件，含分差門檻 `人數/2+1`）與操作說明，以 `viewText` 顯示並依終端機寬度折行。
-- 驗證：沙箱以 `pty` 送真實方向鍵位元組，實測主選單、說明書捲動、中文暱稱與密語輸入含 Backspace、建立與加入房間、雙人設置王牌與出牌皆正常。
-- 未確認：Windows 的 `msvcrt` 路徑未實測；Termux 與 macOS 實機按鍵（含手機螢幕鍵盤無方向鍵時的操作方式）未實測，若手機沒有方向鍵，目前無字母鍵替代（待辦）；說明書折行寬度在極窄終端的排版未確認。
-
-## 測試
-- `BuildDbTest`：`testDefaultBackend`、`testCustomFormDiscoversEntries`、`testExplicitEntriesSkipDiscovery`、`testDiscoverEntries`、`testDiscoverEntriesFromLoadData`、`testDiscoverEntriesFails`、`testBadEntries`、`testLocal`。
-- `SheetDbTest` 以本機 `http.server` 假伺服器驗證 CSV 延遲、他人寫入、刪除、非 CSV 回應、HTTP 400、連線失敗。
-
-## 建置
-```
-python -m build --wheel
-python -c "from setuptools import setup; setup()" sdist --formats=zip
-```
-- `python -m build` 的 sdist 固定為 `.tar.gz`，`.zip` 需用上列 `setup()` 指令。
-
-## 未確認
-- 未連線 Google 實測：沙箱無法連 Google，所有行為僅以本機假伺服器與模擬頁面驗證，內建後端的實際讀寫與雙機同步未驗證。
-- `discoverEntries` 對真實表單頁面的解析未驗證（內建表單已不走此路徑）。
-- 公開 CSV 更新延遲無官方保證，社群回報可能落後數分鐘；若達分鐘等級，`POLL_SECONDS=2` 的輪詢無法即時同步對手操作。
-- 表單 POST 條件（公開、不限登入、不限填一次；「回覆收據」設為「Always」時可能回 400）依社群文章，未實測。
-- 簡答題長度上限、Google 對高頻 GET/POST 的限流未確認；`value` 為整個房間 state 的 JSON。
-- 兩端同時寫入無鎖定；所有安裝者共用同一試算表，列數隨對局增加，無清理機制，不同房間密語共用同一張表。
-- 使用者先前提過 `rclone` 指令（`shareuser.se7510:公開資料夾/flipgame`，遠端 `flipgamePub`，`rclone link`）尚未套用；是否支援公開連結（`rclone backend features` 的 `PublicLink`）未確認。
-
-## 待辦
-- 使用者實測內建後端後回報結果；若延遲過大，考慮提高輪詢間隔或改用其他後端。
-- 輪詢間隔固定 `POLL_SECONDS=2`；`reset_game` 任一玩家皆可觸發。
-- 若手機缺方向鍵，考慮加入 h、j、k、l 或 w、a、s、d 作為游標替代鍵。
-- 新增識別字用 camelCase，原有為 snake_case，風格未統一。
-
-## 使用本交接文件時應一併附上
-- 專案快照（在 `~/gits` 執行）：
-```
-tar -czf 翻牌遊戲.tar.gz --exclude='翻牌遊戲/build' --exclude='翻牌遊戲/dist' --exclude='翻牌遊戲/__pycache__' 翻牌遊戲
-```
+## 未確認與待辦
+- 網頁版與 CLI（0.4.0）同房對戰未實測。
+- 兩種讀取方式的實際延遲未量測，可用 `--no-live` 對照。
+- 各主題（尤其圍棋木盤、紙雪淺色）的視覺與對比未在瀏覽器確認。
+- 預放牌外觀、Enter 與再次點擊確認、設置王牌調整，使用者回報單機可用，連線模式未逐項確認。
+- 0.3.0 與 0.4.0 尚未納入 repo 原始碼（見上）。
+- 未做自訂後端網址的網頁介面；網頁版只使用內建後端。
