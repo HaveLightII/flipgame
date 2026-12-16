@@ -6,3 +6,5 @@ flipgame_local.json
 build/
 dist/
 *.egg-info/
+node_modules/
+src-tauri/target/

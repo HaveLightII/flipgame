@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>翻牌</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--t1:#16363d;--t2:#0e2429;--ivory:#f2ecdf;--ivory2:#cfc6b0;--ink:#14171c;--ink2:#343b46;--brass:#c8a24a;--tx:#e8e4d8;--mu:#97b0ae;--line:#2c5058;--bad:#e0795f;--cell:min(18.5vw,104px);--ok:#8fd6b0;--onacc:#1b1a14;--pan:rgba(0,0,0,.22);--cr:10px;--ar:1.2;--tg0:#f2ecdf;--tg1:#14171c;--edge0:var(--ink2);--edge1:var(--ivory2);--bg:radial-gradient(120% 90% at 50% 0,var(--t1),var(--t2));--face0:radial-gradient(circle at 50% 50%,var(--ink2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ink);--face1:radial-gradient(circle at 50% 50%,var(--ivory2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ivory)}
 *{box-sizing:border-box}
@@ -149,6 +149,10 @@ html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--i
     <li>結束時，在持有王牌的玩家中分數最高者獲勝。棋盤全滿且未結束時，在剩餘玩家中以最高分結算。</li>
   </ol>
   <form method="dialog"><button class="go">關閉</button></form>
+</dialog>
+<dialog id="askLeave">
+  <p>離開房間？房間資料仍會保留，之後可用相同暱稱與密語重連。</p>
+  <form method="dialog" class="row"><button class="alt" value="no">取消</button><button class="go" value="yes">離開</button></form>
 </dialog>
 <div id="toast" role="status"></div>
 <script>
@@ -452,12 +456,16 @@ if(![...$("#theme").options].some(o=>o.value===v))v="classic";
 $("#theme").value=v;setTheme(v);$("#theme").onchange=e=>setTheme(e.target.value)}
 document.addEventListener("keydown",e=>{
   const s=app.st,tg=e.target,isCell=tg.classList&&tg.classList.contains("cell");
-  if(!s||$("#game").hidden||$("#rules").open||(!isCell&&/^(BUTTON|INPUT|SELECT)$/.test(tg.tagName)))return;
+  if(!s||$("#game").hidden||$("#rules").open||$("#askLeave").open||(!isCell&&/^(BUTTON|INPUT|SELECT)$/.test(tg.tagName)))return;
   if(e.key==="Escape"){app.sel=[];render()}
   else if(e.key==="Enter"){e.preventDefault();if(app.sel.length===(s.status==="setup"?2:1))confirmMove()}
 });
 $("#bRules").onclick=()=>$("#rules").showModal();
-$("#bHome").onclick=()=>{if(!app.online||confirm("離開房間？房間資料仍會保留，之後可用相同暱稱與密語重連。"))leave()};
+$("#bHome").onclick=()=>{
+  if(!app.online)return leave();
+  const d=$("#askLeave");d.returnValue="";d.showModal();
+};
+$("#askLeave").onclose=e=>{if(e.target.returnValue==="yes")leave()};
 </script>
 </body>
 </html>
