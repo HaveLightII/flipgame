@@ -18,8 +18,12 @@
 ## 環境
 - 使用者在 Ubuntu 26.04 建置，先前已編譯過其他 Tauri 2 App（含 APK）。CPU 架構未確認。
 
+## 目前狀態
+- 使用者已在 Ubuntu 26.04（主機 `havelight-ubuntu-main`，amd64）建置並安裝 `flipgame_0.1.0_amd64.deb`；App 執行情形未確認。
+- 0001、0002 版本的執行檔名為 `app`；`0003-*.patch` 改為 `flipgame-app`。
+
 ## 未確認
-- 未在沙箱編譯桌面版或 APK，未執行 App。
+- 未在沙箱編譯桌面版或 APK；APK 是否建置成功未確認。
 - CSP 下的 JSONP 讀取、表單寫入、Web Crypto 房間建立未實測。
 - repo 內 CLI 原始碼的房間 key 為明文密語，網頁版為雜湊，兩者無法同房。
 
