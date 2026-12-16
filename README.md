@@ -18,7 +18,7 @@
 | 檔案 | 平台 | 備註 |
 | --- | --- | --- |
 | `flipgame_0.1.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.1.0_amd64.deb`，執行檔為 `flipgame-app` |
-| `app-universal-release-unsigned.apk` | Android | 未簽署，需先自行簽署才能安裝 |
+| `flipgame-0.1.0-universal-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章 |
 
 ## 遊戲規則
 
