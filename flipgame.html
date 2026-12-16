@@ -95,6 +95,9 @@ html[data-theme=go] .board{background:repeating-linear-gradient(90deg,#00000014 
 html[data-theme=neon]{--t1:#14163a;--t2:#070813;--ink:#04050b;--ink2:#1d2a3c;--ivory:#eaf3ff;--ivory2:#9fb4ff;--brass:#3de0c8;--tx:#e6ecff;--mu:#8e9ad0;--line:#27306b;--bad:#ff6b8f;--ok:#3de0c8;--onacc:#04120f;--cr:8px;--tg0:#eaf3ff;--tg1:#04050b;--edge0:#3de0c8;--edge1:#b98cff;--face0:repeating-linear-gradient(45deg,#0d3144 0 2px,transparent 2px 9px),#04050b;--face1:repeating-linear-gradient(45deg,#cbd7ff 0 2px,transparent 2px 9px),#eaf3ff}
 html[data-theme=neon] .f0{box-shadow:0 0 12px color-mix(in srgb,#3de0c8 45%,transparent)}
 html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--ivory:#fff;--ivory2:#c3cad3;--brass:#3a47a8;--tx:#1d2330;--mu:#566070;--line:#b9c3cc;--bad:#b3341f;--ok:#1d7a4d;--onacc:#fff;--pan:rgba(255,255,255,.65);--cr:6px;--tg0:#fff;--tg1:#23262e;--edge0:#0e1015;--edge1:#b4bcc7;--face0:repeating-linear-gradient(0deg,#ffffff10 0 1px,transparent 1px 6px),linear-gradient(#2c303a,#1c1f26);--face1:repeating-linear-gradient(0deg,#e6eaef 0 1px,transparent 1px 6px),#fff}
+html{color-scheme:dark}
+html[data-theme=paper]{color-scheme:light}
+html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--ivory:#e9e6df;--ivory2:#a9a59a;--brass:#7aa2f7;--tx:#e6e6ea;--mu:#9a9aa8;--line:#34363f;--bad:#ff7b72;--ok:#7ee0a0;--onacc:#0b1020;--pan:rgba(255,255,255,.04);--cr:10px;--edge0:#5d6270;--edge1:#a9a59a;--face0:repeating-linear-gradient(135deg,#ffffff08 0 2px,transparent 2px 8px),linear-gradient(145deg,#2a2d35,#14161b);--face1:repeating-linear-gradient(135deg,#00000008 0 2px,transparent 2px 8px),linear-gradient(145deg,#f1eee8,#d6d2c7)}
 [hidden]{display:none!important}
 @media(max-width:860px){.modes,.layout{grid-template-columns:1fr}.layout{justify-items:center}aside{width:100%;max-width:520px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -103,7 +106,7 @@ html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--
 <body>
 <header class="top">
   <div class="brand"><span class="logo"><i></i><i></i></span><h1>翻牌</h1></div>
-  <div class="topr"><select id="theme" aria-label="主題"><option value="classic">經典墨綠</option><option value="go">圍棋木盤</option><option value="neon">夜光霓虹</option><option value="paper">紙雪淺色</option></select><span id="conn" class="pill" hidden></span><button id="bRules" class="ghostbtn">規則</button><button id="bHome" class="ghostbtn" hidden>回首頁</button></div>
+  <div class="topr"><select id="theme" aria-label="主題"><option value="classic">經典墨綠</option><option value="dark">深色模式</option><option value="go">圍棋木盤</option><option value="neon">夜光霓虹</option><option value="paper">紙雪淺色</option></select><span id="conn" class="pill" hidden></span><button id="bRules" class="ghostbtn">規則</button><button id="bHome" class="ghostbtn" hidden>回首頁</button></div>
 </header>
 <main>
 <section id="home">
