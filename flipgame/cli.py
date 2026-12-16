@@ -20,6 +20,8 @@ MAX_STALE_READS = 30
 DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv"
 DEFAULT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse"
 DEFAULT_FORM_ENTRIES = ("entry.1477496824", "entry.1953206184", "entry.2135558636")
+DEFAULT_SHEET_ID = "1wBZuvonm2WYIg2oDPPI-G-vstymGHuZKciJmxRVy0o8"
+DEFAULT_SHEET_NAME = "表單回覆 1"
 
 
 class DBError(Exception):
@@ -33,13 +35,15 @@ class SheetDB:
     同一個 key 以最後一列為準；value 為 null 代表刪除。
     """
 
-    def __init__(self, csvUrl, formUrl, entries):
+    def __init__(self, csvUrl, formUrl, entries, liveUrl=None, sheetName=None):
         try:
             import requests
         except ImportError:
             raise SystemExit("缺少 requests，請先執行: python -m pip install requests")
         self.requests = requests
         self.csvUrl = csvUrl
+        self.liveUrl = liveUrl
+        self.sheetName = sheetName
         self.formUrl = formUrl
         self.entries = entries
         self.seen = {}
@@ -47,16 +51,18 @@ class SheetDB:
         self.lastRows = []
         self.staleReads = 0
 
-    def fetchRows(self):
+    def readText(self, url, params):
         try:
-            response = self.requests.get(self.csvUrl, params={"_": time.time_ns()},
-                                         headers={"Cache-Control": "no-cache"}, timeout=REQUEST_TIMEOUT)
+            response = self.requests.get(url, params=params, headers={"Cache-Control": "no-cache"},
+                                         timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
-            text = response.content.decode("utf-8-sig")
+            return response.content.decode("utf-8-sig")
         except self.requests.RequestException as e:
             raise DBError(f"連線失敗: {e}")
         except UnicodeDecodeError:
             raise DBError("CSV 不是 UTF-8 編碼")
+
+    def parseRows(self, text):
         rows = list(csv.reader(io.StringIO(text)))
         if not rows:
             return self.acceptRows([])
@@ -66,6 +72,18 @@ class SheetDB:
         except ValueError:
             raise DBError("CSV 缺少 key/value/token 欄位（網址可能未公開為 CSV，或表單題目標題不符）")
         return self.acceptRows([tuple(r[i] if i < len(r) else "" for i in idx) for r in rows[1:]])
+
+    def fetchRows(self):
+        if self.liveUrl:
+            params = {"tqx": "out:csv", "headers": 1, "_": time.time_ns()}
+            if self.sheetName:
+                params["sheet"] = self.sheetName
+            try:
+                return self.parseRows(self.readText(self.liveUrl, params))
+            except DBError:
+                if not self.csvUrl:
+                    raise
+        return self.parseRows(self.readText(self.csvUrl, {"_": time.time_ns()}))
 
     def acceptRows(self, rows):
         if len(rows) < len(self.lastRows) and self.staleReads < MAX_STALE_READS:
@@ -616,8 +634,15 @@ def discoverEntries(formUrl):
 def buildDb(args):
     if args.local:
         return LocalDB(args.local)
-    csvUrl = args.csv_url or os.environ.get("FLIP_SHEET_CSV") or DEFAULT_CSV_URL
-    formUrl = args.form_url or os.environ.get("FLIP_FORM_URL") or DEFAULT_FORM_URL
+    customCsv = args.csv_url or os.environ.get("FLIP_SHEET_CSV")
+    customForm = args.form_url or os.environ.get("FLIP_FORM_URL")
+    csvUrl = customCsv or DEFAULT_CSV_URL
+    formUrl = customForm or DEFAULT_FORM_URL
+    sheetId = args.sheet_id or os.environ.get("FLIP_SHEET_ID") or (None if customCsv or customForm else DEFAULT_SHEET_ID)
+    if args.no_live:
+        sheetId = None
+    sheetName = args.sheet_name or os.environ.get("FLIP_SHEET_NAME") or (DEFAULT_SHEET_NAME if sheetId == DEFAULT_SHEET_ID else None)
+    liveUrl = f"https://docs.google.com/spreadsheets/d/{sheetId}/gviz/tq" if sheetId else None
     entries = args.form_entries or os.environ.get("FLIP_FORM_ENTRIES")
     if entries:
         parts = [e.strip() for e in entries.split(",")]
@@ -628,7 +653,7 @@ def buildDb(args):
         parts = DEFAULT_FORM_ENTRIES
     else:
         parts = discoverEntries(formUrl)
-    return SheetDB(csvUrl, formUrl, parts)
+    return SheetDB(csvUrl, formUrl, parts, liveUrl, sheetName)
 
 
 def parseArgs(argv):
@@ -637,6 +662,9 @@ def parseArgs(argv):
     parser.add_argument("--form-url", help="表單的 formResponse 網址（亦可用環境變數 FLIP_FORM_URL），預設為內建後端")
     parser.add_argument("--form-entries", metavar="KEY,VALUE,TOKEN",
                         help="key、value、token 三題的欄位編號，例 entry.1,entry.2,entry.3（亦可用環境變數 FLIP_FORM_ENTRIES），使用內建表單時為預設編號，自訂表單未指定時自動從表單解析")
+    parser.add_argument("--sheet-id", help="試算表本身的 ID，設定後改用即時讀取，失敗時退回 CSV（亦可用環境變數 FLIP_SHEET_ID），預設為內建後端")
+    parser.add_argument("--sheet-name", help="即時讀取的分頁名稱（亦可用環境變數 FLIP_SHEET_NAME），未指定時讀取第一個分頁")
+    parser.add_argument("--no-live", action="store_true", help="停用即時讀取，只用公開 CSV")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)

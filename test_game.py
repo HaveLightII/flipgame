@@ -217,6 +217,8 @@ class FakeSheetServer:
         self.visible = None
         self.postStatus = 200
         self.rawCsv = None
+        self.liveStatus = 200
+        self.liveQueries = []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -224,10 +226,18 @@ class FakeSheetServer:
                 pass
 
             def do_GET(self):
-                if outer.rawCsv is not None:
+                live = self.path.startswith("/live")
+                if live:
+                    outer.liveQueries.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                    if outer.liveStatus != 200:
+                        self.send_response(outer.liveStatus)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                if outer.rawCsv is not None and not live:
                     body = outer.rawCsv.encode("utf-8")
                 else:
-                    rows = outer.rows if outer.visible is None else outer.rows[:outer.visible]
+                    rows = outer.rows if live or outer.visible is None else outer.rows[:outer.visible]
                     out = io.StringIO()
                     writer = csv.writer(out)
                     writer.writerow(["Timestamp", "key", "value", "token"])
@@ -274,6 +284,33 @@ class SheetDbTest(unittest.TestCase):
         db.set("room", {"players": ["甲", "乙"], "turn": 1})
         self.assertEqual(db.get("room"), {"players": ["甲", "乙"], "turn": 1})
         self.assertEqual(db.get_all(), {"room": {"players": ["甲", "乙"], "turn": 1}})
+
+    def makeLiveDb(self):
+        return main.SheetDB(self.server.url, self.server.url, ("entry.1", "entry.2", "entry.3"),
+                            self.server.url + "live", "表單回覆 1")
+
+    def testLiveReadSeesWritesWhileCsvIsStale(self):
+        a, b = self.makeLiveDb(), self.makeLiveDb()
+        a.set("room", {"v": 1})
+        self.server.visible = 0
+        self.assertEqual(b.get("room"), {"v": 1})
+        query = self.server.liveQueries[-1]
+        self.assertEqual(query["tqx"], ["out:csv"])
+        self.assertEqual(query["sheet"], ["表單回覆 1"])
+        self.assertEqual(query["headers"], ["1"])
+
+    def testLiveFailureFallsBackToCsv(self):
+        a, b = self.makeLiveDb(), self.makeLiveDb()
+        a.set("room", {"v": 1})
+        self.server.liveStatus = 404
+        self.assertEqual(b.get("room"), {"v": 1})
+        self.assertEqual(len(self.server.liveQueries), 1)
+
+    def testLiveFailureWithoutCsvRaises(self):
+        db = main.SheetDB(None, self.server.url, ("entry.1", "entry.2", "entry.3"), self.server.url + "live")
+        self.server.liveStatus = 404
+        with self.assertRaises(main.DBError):
+            db.get("room")
 
     def testStaleCsvKeepsOwnWrite(self):
         db = self.makeDb()
@@ -345,6 +382,26 @@ class BuildDbTest(unittest.TestCase):
         self.assertEqual(db.csvUrl, main.DEFAULT_CSV_URL)
         self.assertEqual(db.formUrl, main.DEFAULT_FORM_URL)
         self.assertEqual(db.entries, main.DEFAULT_FORM_ENTRIES)
+
+    def testDefaultBackendUsesLiveRead(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            db = main.buildDb(main.parseArgs([]))
+        self.assertIn(main.DEFAULT_SHEET_ID, db.liveUrl)
+        self.assertEqual(db.sheetName, main.DEFAULT_SHEET_NAME)
+
+    def testCustomCsvDisablesDefaultLive(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            db = main.buildDb(main.parseArgs(["--csv-url", "https://x/pub?output=csv", "--form-entries", "entry.7,entry.8,entry.9"]))
+        self.assertIsNone(db.liveUrl)
+        self.assertIsNone(db.sheetName)
+
+    def testNoLiveAndExplicitSheetId(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            off = main.buildDb(main.parseArgs(["--no-live"]))
+            custom = main.buildDb(main.parseArgs(["--sheet-id", "ABC", "--sheet-name", "S"]))
+        self.assertIsNone(off.liveUrl)
+        self.assertIn("/d/ABC/gviz/tq", custom.liveUrl)
+        self.assertEqual(custom.sheetName, "S")
 
     def testCustomFormDiscoversEntries(self):
         entries = ("entry.1", "entry.2", "entry.3")

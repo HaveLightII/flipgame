@@ -22,6 +22,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - `--csv-url`：公開為 CSV 的試算表網址，亦可用環境變數 `FLIP_SHEET_CSV`。
 - `--form-url`：表單的 `formResponse` 網址，亦可用環境變數 `FLIP_FORM_URL`。
 - `--form-entries`：key、value、token 三題的欄位編號，以逗號分隔，亦可用環境變數 `FLIP_FORM_ENTRIES`。
+- `--sheet-id`、`--sheet-name`、`--no-live`：預設以試算表 ID 即時讀取（`gviz/tq` 的 CSV 輸出），失敗時自動退回公開 CSV；改用自己的後端時，需另給 `--sheet-id` 才會啟用即時讀取，`--no-live` 可強制只用公開 CSV。環境變數為 `FLIP_SHEET_ID`、`FLIP_SHEET_NAME`。即時讀取需試算表設為「知道連結的人可檢視」。
 - `--local [PATH]`：改用本機 JSON 檔當資料庫，預設 `flipgame_local.json`，供離線測試。
 
 ## 建立 Google Sheets 後端
@@ -38,7 +39,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 ## 已知限制
 
-- 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作。
+- 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作；即時讀取是否較快尚未量測。
 - 同時寫入時，以試算表中較後面的一列為準。
 
 ## 測試
