@@ -29,3 +29,7 @@
 
 ## 下一步
 - 使用者依步驟建置後回報錯誤訊息。
+
+## 授權
+- `0004-*.patch`：加入 `LICENSE`（GPL-3.0 全文）、GPL-3.0-or-later 宣告（持有人 HaveLightII，2026）與 README 的 About、授權段落。
+- `packages/` 內既有 wheel 未重新建置，不含授權檔。
