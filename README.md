@@ -1,6 +1,13 @@
 # flipgame
 
-雲端翻牌桌遊（終端機 CLI），4x4 棋盤、2 至 4 人，以公開為 CSV 的 Google Sheets 交換資訊。
+## About
+
+4x4 翻牌桌遊，2 至 4 人，以 Google 表單與試算表作為雲端後端。
+
+- App（Tauri 2）與網頁版：`src/index.html`，支援單機熱座與連線對戰。
+- 終端機 CLI：`flipgame/`。
+- CLI 與網頁版的房間 key 格式不同，無法同房對戰。
+- 後端試算表為公開資料，請勿使用真實姓名或重要密碼作為暱稱與密語。
 
 ## 安裝
 
@@ -47,3 +54,11 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 ```
 python -m unittest -v test_game
 ```
+
+## 授權
+
+Copyright (C) 2026 HaveLightII
+
+本程式為自由軟體，可依自由軟體基金會發布的 GNU General Public License 第 3 版或（由你選擇）任何更新版本，重新散布或修改。
+
+本程式依「現狀」散布，希望它有用，但不提供任何擔保，亦不包含適售性或特定用途適用性的默示擔保。詳見 [LICENSE](LICENSE)。
