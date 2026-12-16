@@ -149,7 +149,7 @@ html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--
 </dialog>
 <div id="toast" role="status"></div>
 <script>
-const CSV="https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv";
+const SHEET_ID="1wBZuvonm2WYIg2oDPPI-G-vstymGHuZKciJmxRVy0o8",SHEET_NAME="表單回覆 1";
 const FORM="https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse";
 const ENTRIES=["entry.1477496824","entry.1953206184","entry.2135558636"];
 const SALT="flipgame-room-v1",ROUNDS=100000,POLL=2000,MAX_FAIL=5,MAX_STALE=30;
@@ -229,32 +229,30 @@ async function roomKey(secret){
 const randHex=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");
 
 class SheetDB{
+  static n=0;
   constructor(){this.seen={};this.pending={};this.last=[];this.stale=0}
-  parse(t){
-    const rows=[];let row=[],f="",q=false;
-    for(let i=0;i<t.length;i++){const c=t[i];
-      if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
-      else if(c==='"')q=true;else if(c===","){row.push(f);f=""}
-      else if(c==="\n"){row.push(f);rows.push(row);row=[];f=""}else if(c!=="\r")f+=c}
-    if(f!==""||row.length){row.push(f);rows.push(row)}
-    return rows;
-  }
   accept(rows){
     if(rows.length<this.last.length&&this.stale<MAX_STALE){this.stale++;return this.last}
     this.stale=0;this.last=rows;return rows;
   }
-  async fetchRows(){
-    let t,err;
-    for(const u of [CSV+"&_="+Date.now(),CSV]){
-      try{const r=await fetch(u);if(!r.ok)throw new Error("HTTP "+r.status);t=await r.text();break}
-      catch(e){err=e}
-    }
-    if(t===undefined)throw new Error(`連線失敗：${err.message}（瀏覽器無法讀取公開 CSV，可能是跨來源限制或擴充功能封鎖，請按 F12 查看 Console）`);
-    const rows=this.parse(t.replace(/^\uFEFF/,""));
-    if(!rows.length)return this.accept([]);
-    const hd=rows[0].map(x=>x.trim().toLowerCase()),ix=["key","value","token"].map(n=>hd.indexOf(n));
-    if(ix.some(i=>i<0))throw new Error("CSV 缺少 key/value/token 欄位");
-    return this.accept(rows.slice(1).map(r=>ix.map(i=>r[i]??"")));
+  fetchRows(){
+    return new Promise((res,rej)=>{
+      const cb="flipCb"+(++SheetDB.n),s=document.createElement("script");
+      let done=false;
+      const end=()=>{done=true;clearTimeout(tm);delete window[cb];s.remove()};
+      const fail=m=>{if(!done){end();rej(new Error(m))}};
+      const tm=setTimeout(()=>fail("連線失敗：讀取逾時（請確認試算表已設為知道連結的人可檢視）"),12000);
+      window[cb]=d=>{
+        if(done)return;end();
+        if(d.status==="error")return rej(new Error("連線失敗："+((d.errors||[])[0]?.detailed_message||"試算表回報錯誤")));
+        const cols=(d.table.cols||[]).map(c=>String(c.label||"").trim().toLowerCase());
+        const ix=["key","value","token"].map((n,i)=>cols.indexOf(n)>=0?cols.indexOf(n):i+1);
+        res(this.accept((d.table.rows||[]).map(r=>ix.map(k=>{const c=r.c&&r.c[k];return c&&c.v!=null?String(c.v):""}))));
+      };
+      s.onerror=()=>fail("連線失敗：無法載入試算表資料");
+      s.src=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${cb}&sheet=${encodeURIComponent(SHEET_NAME)}&headers=1&_=${Date.now()}`;
+      document.head.append(s);
+    });
   }
   async set(key,value){
     const text=JSON.stringify(value),token=randHex();
@@ -426,7 +424,7 @@ async function online(create){
       if(cur0!==null)throw new Error("此密語已被使用，請換一個。");
       s=newState(name,+$("#oN").value);await app.db.set(app.key,s);
     }else{
-      if(!cur0)throw new Error("找不到房間。公開 CSV 可能有數分鐘延遲，請稍後再試。");
+      if(!cur0)throw new Error("找不到房間，請確認密語，或稍待數秒後再試。");
       s=cur0;const r=joinState(s,name);
       if(!r[0])throw new Error(r[1]);
       if(r[1]!=="重連成功")await app.db.set(app.key,s);
