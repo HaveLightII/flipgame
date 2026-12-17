@@ -17,10 +17,10 @@
 
 | 檔案 | 平台 | 備註 |
 | --- | --- | --- |
-| `flipgame_0.1.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.1.0_amd64.deb`，執行檔為 `flipgame-app` |
-| `flipgame-0.1.0-universal-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章 |
+| `flipgame_0.3.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.3.0_amd64.deb`，執行檔為 `flipgame-app` |
+| `flipgame-0.3.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
 
-上列 0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0。
 
 ## 遊戲規則
 
@@ -106,7 +106,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 - 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作；即時讀取是否較快尚未量測。
 - 同時寫入時，以試算表中較後面的一列為準。
-- 預建的 `.deb` 與 `.apk` 為 0.1.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
+- 預建的 `.deb` 與 `.apk` 為 0.3.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
 
 ## 測試
 
