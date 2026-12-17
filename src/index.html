@@ -160,7 +160,7 @@ html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--i
 const SHEET_ID="1wBZuvonm2WYIg2oDPPI-G-vstymGHuZKciJmxRVy0o8",SHEET_NAME="表單回覆 1";
 const FORM="https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse";
 const ENTRIES=["entry.1477496824","entry.1953206184","entry.2135558636"];
-const SALT="flipgame-room-v1",ROUNDS=100000,POLL=2000,MAX_FAIL=5,MAX_STALE=30;
+const SALT="flipgame-room-v2",ROUNDS=600000,POLL=2000,MAX_FAIL=5,MAX_STALE=30;
 const SEATS=["#c8a24a","#6fbf9b","#e0795f","#a99be0"];
 const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a))x==="class"?e.className=y:x==="style"?e.style.cssText=y:e.setAttribute(x,y);e.append(...k);return e};
@@ -228,17 +228,38 @@ function playTurn(s,p,idx,side){
   return[true];
 }
 
+const utf8=new TextEncoder();
+const toB64=b=>btoa(String.fromCharCode(...b));
+const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function roomKey(secret){
   if(!crypto.subtle)throw new Error("此環境不支援 Web Crypto，請以 https 或直接開啟檔案");
-  const e=new TextEncoder(),k=await crypto.subtle.importKey("raw",e.encode(secret),"PBKDF2",false,["deriveBits"]);
-  const b=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:e.encode(SALT),iterations:ROUNDS},k,256);
-  return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const pass=await crypto.subtle.importKey("raw",utf8.encode(secret.normalize("NFC")),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:utf8.encode(SALT),iterations:ROUNDS},pass,256);
+  const master=await crypto.subtle.importKey("raw",bits,"HKDF",false,["deriveBits"]);
+  const expand=async info=>new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt:new Uint8Array(0),info:utf8.encode(info)},master,256));
+  const id=[...await expand("roomId")].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const aes=await crypto.subtle.importKey("raw",await expand("encKey"),"AES-GCM",false,["encrypt","decrypt"]);
+  return{id,aes};
+}
+async function seal(room,data){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:utf8.encode(room.id)},room.aes,utf8.encode(JSON.stringify(data))));
+  return"v1."+toB64(new Uint8Array([...iv,...ct]));
+}
+async function unseal(room,text){
+  if(!text.startsWith("v1."))return null;
+  try{
+    const raw=fromB64(text.slice(3));
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12),additionalData:utf8.encode(room.id)},room.aes,raw.slice(12));
+    const d=JSON.parse(new TextDecoder().decode(plain));
+    return Number.isSafeInteger(d.seq)&&d.state?d:null;
+  }catch{return null}
 }
 const randHex=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");
 
 class SheetDB{
   static n=0;
-  constructor(){this.seen={};this.pending={};this.last=[];this.stale=0}
+  constructor(){this.top=null;this.opened=new Map();this.last=[];this.stale=0}
   accept(rows){
     if(rows.length<this.last.length&&this.stale<MAX_STALE){this.stale++;return this.last}
     this.stale=0;this.last=rows;return rows;
@@ -262,24 +283,24 @@ class SheetDB{
       document.head.append(s);
     });
   }
-  async set(key,value){
-    const text=JSON.stringify(value),token=randHex();
-    try{await fetch(FORM,{method:"POST",mode:"no-cors",body:new URLSearchParams({[ENTRIES[0]]:key,[ENTRIES[1]]:text,[ENTRIES[2]]:token})})}
+  async set(room,state){
+    const seq=(this.top?.seq??0)+1,token=randHex(),text=await seal(room,{seq,state});
+    try{await fetch(FORM,{method:"POST",mode:"no-cors",body:new URLSearchParams({[ENTRIES[0]]:room.id,[ENTRIES[1]]:text,[ENTRIES[2]]:token})})}
     catch(e){throw new Error("寫入失敗："+e.message)}
-    this.pending[key]={token,value:JSON.parse(text),base:this.seen[key]??null};
+    this.top={seq,state:structuredClone(state),confirmed:false};
   }
-  async get(key){
+  async get(room){
     const rows=await this.fetchRows();
-    let entry=null;
-    for(const[k,v,t]of rows)if(k===key)entry=[v,t];
-    const lastToken=entry?entry[1]:null,mine=this.pending[key];
-    if(mine){
-      if(rows.some(r=>r[2]===mine.token))delete this.pending[key];
-      else if(lastToken===mine.base){this.seen[key]=lastToken;return mine.value}
+    let best=null;
+    for(const[k,v]of rows){
+      if(k!==room.id)continue;
+      if(!this.opened.has(v))this.opened.set(v,await unseal(room,v));
+      const d=this.opened.get(v);
+      if(d&&(!best||d.seq>best.seq))best={seq:d.seq,state:d.state,confirmed:true};
     }
-    this.seen[key]=lastToken;
-    if(!entry||entry[0]==="")return null;
-    try{return JSON.parse(entry[0])}catch{return entry[0]}
+    if(best){if(!this.top||best.seq>=this.top.seq)this.top=best}
+    else if(this.top?.confirmed)this.top=null;
+    return this.top?structuredClone(this.top.state):null;
   }
 }
 

@@ -1,5 +1,8 @@
 import argparse
+import base64
+import copy
 import csv
+import hashlib
 import io
 import json
 import os
@@ -9,6 +12,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 import uuid
 
 # --- 資料庫後端 ---
@@ -17,6 +21,8 @@ REQUEST_TIMEOUT = 15
 POLL_SECONDS = 2
 MAX_FAILURES = 5
 MAX_STALE_READS = 30
+KDF_SALT = b"flipgame-room-v2"
+KDF_ROUNDS = 600000
 DEFAULT_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdRg6lxzZQVZ965aMBYyD8wZ8wbI1ueO8q95kqtSg09yARqO84c5HyYl5Aj5t_AgxO1OAsEvDHPG0s/pub?output=csv"
 DEFAULT_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSez5cwDxqoi1PS76k7zqkqhwVbxOgOUPuBR38zjMwkI1jBpKQ/formResponse"
 DEFAULT_FORM_ENTRIES = ("entry.1477496824", "entry.1953206184", "entry.2135558636")
@@ -28,11 +34,46 @@ class DBError(Exception):
     """資料庫連線或回應異常"""
 
 
+class RoomCipher:
+    """由房間密語導出公開的 roomId 與不公開的 AES-256-GCM 金鑰，格式與網頁版相同"""
+
+    def __init__(self, secret):
+        try:
+            from cryptography.hazmat.primitives import hashes
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        except ImportError:
+            raise SystemExit("缺少 cryptography，請先執行: python -m pip install cryptography")
+        password = unicodedata.normalize("NFC", secret).encode("utf-8")
+        master = hashlib.pbkdf2_hmac("sha256", password, KDF_SALT, KDF_ROUNDS, 32)
+
+        def expand(info):
+            return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(master)
+
+        self.roomId = expand(b"roomId").hex()
+        self.aes = AESGCM(expand(b"encKey"))
+
+    def seal(self, data):
+        iv = os.urandom(12)
+        plain = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        return "v1." + base64.b64encode(iv + self.aes.encrypt(iv, plain, self.roomId.encode())).decode()
+
+    def unseal(self, text):
+        if not text.startswith("v1."):
+            return None
+        try:
+            raw = base64.b64decode(text[3:], validate=True)
+            data = json.loads(self.aes.decrypt(raw[:12], raw[12:], self.roomId.encode()))
+            return data if type(data.get("seq")) is int and data.get("state") else None
+        except Exception:
+            return None
+
+
 class SheetDB:
     """公開為 CSV 的 Google Sheets 後端：以 CSV 網址讀取，經由綁定該試算表的 Google 表單寫入。
 
     表單需有三個必填簡答題，標題依序為 key、value、token。每次寫入都會新增一列，
-    同一個 key 以最後一列為準；value 為 null 代表刪除。
+    value 以房間密語加密，取可解密且序號最大的列（同序號取最早者）。
     """
 
     def __init__(self, csvUrl, formUrl, entries, liveUrl=None, sheetName=None):
@@ -46,8 +87,9 @@ class SheetDB:
         self.sheetName = sheetName
         self.formUrl = formUrl
         self.entries = entries
-        self.seen = {}
-        self.pending = {}
+        self.ciphers = {}
+        self.top = {}
+        self.opened = {}
         self.lastRows = []
         self.staleReads = 0
 
@@ -106,56 +148,38 @@ class SheetDB:
         if response.status_code != 200:
             raise DBError(f"表單寫入失敗（HTTP {response.status_code}）：請確認表單公開、不限登入、不限填一次，且 entry 編號正確")
 
-    def set(self, key, value):
-        key = str(key)
-        text = json.dumps(value, ensure_ascii=False)
-        token = uuid.uuid4().hex
-        self.post(key, text, token)
-        self.pending[key] = {"token": token, "value": json.loads(text), "base": self.seen.get(key)}
+    def cipher(self, secret):
+        if secret not in self.ciphers:
+            self.ciphers[secret] = RoomCipher(secret)
+        return self.ciphers[secret]
+
+    def set(self, secret, state):
+        room = self.cipher(secret)
+        top = self.top.get(room.roomId)
+        seq = top["seq"] + 1 if top else 1
+        self.post(room.roomId, room.seal({"seq": seq, "state": state}), uuid.uuid4().hex)
+        self.top[room.roomId] = {"seq": seq, "state": copy.deepcopy(state), "confirmed": False}
         return {"status": "success"}
 
-    def get(self, key):
-        key = str(key)
-        rows = self.fetchRows()
-        entry = None
-        for k, value, token in rows:
-            if k == key:
-                entry = (value, token)
-        lastToken = entry[1] if entry else None
-        mine = self.pending.get(key)
-        if mine:
-            if any(t == mine["token"] for _, _, t in rows):
-                del self.pending[key]
-            elif lastToken == mine["base"]:
-                self.seen[key] = lastToken
-                return mine["value"]
-        self.seen[key] = lastToken
-        if entry is None or entry[0] == "":
-            return None
-        try:
-            return json.loads(entry[0])
-        except ValueError:
-            return entry[0]
-
-    def get_all(self):
-        latest = {}
+    def get(self, secret):
+        room = self.cipher(secret)
+        best = None
         for key, value, _ in self.fetchRows():
-            latest[key] = value
-        result = {}
-        for key, value in latest.items():
-            try:
-                decoded = json.loads(value)
-            except ValueError:
-                decoded = value
-            if decoded is not None and decoded != "":
-                result[key] = decoded
-        return result
-
-    def delete(self, key):
-        key = str(key)
-        self.post(key, "null", uuid.uuid4().hex)
-        self.pending.pop(key, None)
-        return {"status": "success"}
+            if key != room.roomId:
+                continue
+            if (key, value) not in self.opened:
+                self.opened[(key, value)] = room.unseal(value)
+            data = self.opened[(key, value)]
+            if data and (best is None or data["seq"] > best["seq"]):
+                best = {"seq": data["seq"], "state": data["state"], "confirmed": True}
+        top = self.top.get(room.roomId)
+        if best:
+            if top is None or best["seq"] >= top["seq"]:
+                top = self.top[room.roomId] = best
+        elif top and top["confirmed"]:
+            del self.top[room.roomId]
+            top = None
+        return copy.deepcopy(top["state"]) if top else None
 
 
 class LocalDB:

@@ -283,7 +283,6 @@ class SheetDbTest(unittest.TestCase):
         self.assertIsNone(db.get("room"))
         db.set("room", {"players": ["甲", "乙"], "turn": 1})
         self.assertEqual(db.get("room"), {"players": ["甲", "乙"], "turn": 1})
-        self.assertEqual(db.get_all(), {"room": {"players": ["甲", "乙"], "turn": 1}})
 
     def makeLiveDb(self):
         return main.SheetDB(self.server.url, self.server.url, ("entry.1", "entry.2", "entry.3"),
@@ -319,7 +318,6 @@ class SheetDbTest(unittest.TestCase):
         self.assertEqual(db.get("room"), {"v": 1})
         self.server.visible = None
         self.assertEqual(db.get("room"), {"v": 1})
-        self.assertEqual(db.pending, {})
 
     def testOlderSnapshotIgnored(self):
         a, b = self.makeDb(), self.makeDb()
@@ -350,12 +348,26 @@ class SheetDbTest(unittest.TestCase):
         b.set("room", {"v": 2})
         self.assertEqual(a.get("room"), {"v": 2})
 
-    def testDelete(self):
-        db = self.makeDb()
-        db.set("room", {"v": 1})
-        db.delete("room")
-        self.assertIsNone(db.get("room"))
-        self.assertEqual(db.get_all(), {})
+    def testRowsAreEncrypted(self):
+        self.makeDb().set("秘密房", {"players": ["甲"]})
+        text = repr(self.server.rows)
+        self.assertNotIn("秘密房", text)
+        self.assertNotIn("players", text)
+
+    def testForgedRowsIgnored(self):
+        a, b = self.makeDb(), self.makeDb()
+        a.set("room", {"v": 1})
+        roomId, value, _ = self.server.rows[0]
+        self.server.rows.append((roomId, '{"v": 9}', "x"))
+        self.server.rows.append((roomId, value[:-8] + "AAAAAAAA", "y"))
+        self.assertEqual(b.get("room"), {"v": 1})
+
+    def testReplayedRowIgnored(self):
+        a, b = self.makeDb(), self.makeDb()
+        a.set("room", {"v": 1})
+        a.set("room", {"v": 2})
+        self.server.rows.append(self.server.rows[0])
+        self.assertEqual(b.get("room"), {"v": 2})
 
     def testNonCsvResponse(self):
         self.server.rawCsv = "<html>Sign in</html>"
