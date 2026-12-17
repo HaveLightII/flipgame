@@ -17,10 +17,15 @@
 ## 變更
 - CLI 新增相依套件 `cryptography`；移除 `SheetDB.get_all`、`SheetDB.delete`（`LocalDB` 不變，本機檔案不加密）。
 - 舊房間與舊版用戶端不相容。
+- `0006-version-bump.patch`（接在 0005 之後）：CLI 版本 0.5.0、App 版本 0.2.0，README 安裝指令改為 `uv tool install --reinstall .`。兩個補丁在沙箱可依序 `git am`。
+- 使用者以 uv tool 安裝 CLI；macOS 上 `0005` 已套用成功。
 
 ## 驗證
 - `python3 -m unittest test_game`：38 項通過。
 - Node 22 抽出網頁腳本：roomId 一致、JS 與 Python 密文雙向可解、`SheetDB` 讀寫與忽略重送及垃圾列通過。
+
+- 使用者於 macOS（`~/gits/flipgame`）套用 0005、0006；`uv run --no-project --with requests --with cryptography python -m unittest -v test_game` 38 項通過（8.357 秒）；`uv tool install --reinstall .` 安裝 `flipgame v0.5.0` 成功。
+- 下一步：清除試算表舊房間列，實測 CLI 與網頁版連線，通過後建置 App 並推送。
 
 ## 未確認
 - 未連線實際的 Google 表單與試算表；單一儲存格長度是否足夠未實測。
