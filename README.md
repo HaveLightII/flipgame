@@ -20,6 +20,8 @@
 | `flipgame_0.1.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.1.0_amd64.deb`，執行檔為 `flipgame-app` |
 | `flipgame-0.1.0-universal-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章 |
 
+上列 0.1.0 版使用舊的房間格式，無法與 App 0.2.0、CLI 0.5.0 連線對戰。
+
 ## 遊戲規則
 
 1. 棋盤 4x4，2 至 4 人。人滿後隨機一人先設置兩張王牌（各選位置與面），之後由下一位開始輪流出牌。
@@ -67,7 +69,7 @@ npm run tauri android build
 ### 安裝
 
 ```
-pip install packages/flipgame-0.2.3-py3-none-any.whl
+uv tool install --reinstall .
 ```
 
 ### 執行
