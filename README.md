@@ -114,6 +114,10 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 python -m unittest -v test_game
 ```
 
+## 致謝
+
+感謝「麥克風學長」，本遊戲規則最早由他發想。
+
 ## 授權
 
 Copyright (C) 2026 HaveLightII
