@@ -232,6 +232,7 @@ class LocalDB:
 
 GRID_SIZE = 4
 TOTAL_CELLS = 16
+DECIDE_DIFF = 2
 SYMBOL_EMPTY = "　"
 SYMBOL_SIDE_0 = "■" # 黑 (0)
 SYMBOL_SIDE_1 = "□" # 白 (1)
@@ -319,11 +320,14 @@ class GameManager:
             "players": [player_name],
             "scores": {player_name: 0},
             "kings_held": {player_name: 0},
+            "last_score": {player_name: -1},
+            "moves": 0,
             "kings_taken_count": 0,
             "turn_index": 0,
             "setup_player_index": -1,
             "board": [None] * TOTAL_CELLS,
             "winner": None,
+            "draw": False,
             "msg": "等待其他玩家加入..."
         }
         self.db.set(room_id, initial_state)
@@ -350,6 +354,7 @@ class GameManager:
         state["players"].append(player_name)
         state["scores"][player_name] = 0
         state["kings_held"][player_name] = 0
+        state.setdefault("last_score", {})[player_name] = -1
 
         if len(state["players"]) == state["max_players"]:
             state["status"] = "setup"
@@ -376,11 +381,14 @@ class GameManager:
             "players": list(players),
             "scores": {p: 0 for p in players},
             "kings_held": {p: 0 for p in players},
+            "last_score": {p: -1 for p in players},
+            "moves": 0,
             "kings_taken_count": 0,
             "turn_index": setup_idx,
             "setup_player_index": setup_idx,
             "board": [None] * TOTAL_CELLS,
             "winner": None,
+            "draw": False,
             "msg": f"遊戲重新開始！由 {players[setup_idx]} 進行王牌設置。"
         }
         self.save_state(new_state)
@@ -477,6 +485,7 @@ class GameManager:
         if state["board"][idx] is not None:
             return False, "該位置已有卡牌"
 
+        state["moves"] = state.get("moves", 0) + 1
         state["board"][idx] = {"side": side, "king": False}
 
         row, col = idx // GRID_SIZE, idx % GRID_SIZE
@@ -490,6 +499,10 @@ class GameManager:
         orderBefore = list(state["players"])
 
         game_over = self.check_end_condition(state)
+        if not game_over and all(cell is not None for cell in state["board"]):
+            self.finalize_game(state, state["players"])
+            state["msg"] = "棋盤已滿，" + state["msg"]
+            game_over = True
 
         if not game_over:
             state["turn_index"] = self.nextTurnIndex(state, orderBefore, p_name)
@@ -539,6 +552,7 @@ class GameManager:
             return ""
 
         state["scores"][p_name] += 1
+        state.setdefault("last_score", {})[p_name] = state.get("moves", 0)
         king_found_count = 0
 
         for idx in matched_indices:
@@ -565,9 +579,7 @@ class GameManager:
         if len(active_players) == 2:
             p1, p2 = active_players
             diff = abs(state["scores"][p1] - state["scores"][p2])
-            threshold = (state["max_players"] / 2) + 1
-
-            if diff > threshold:
+            if diff >= DECIDE_DIFF:
                 self.finalize_game(state, active_players)
                 return True
             if len(state["players"]) != len(active_players):
@@ -581,8 +593,19 @@ class GameManager:
     def finalize_game(self, state, active_players):
         state["status"] = "finished"
         state.setdefault("all_players", list(state["players"]))
-        sorted_players = sorted(active_players, key=lambda p: state["scores"][p], reverse=True)
-        winner = sorted_players[0] if sorted_players else "無人"
+        rank = lambda p: (
+            state["scores"][p],
+            state["kings_held"].get(p, 0),
+            state.get("last_score", {}).get(p, -1),
+        )
+        ordered = sorted(active_players, key=rank, reverse=True)
+        if len(ordered) > 1 and rank(ordered[0]) == rank(ordered[1]):
+            state["winner"] = None
+            state["draw"] = True
+            state["msg"] = "遊戲結束！和局。任一玩家可輸入 r 重新開始。"
+            return
+        winner = ordered[0] if ordered else "無人"
+        state["draw"] = False
         state["winner"] = winner
         state["msg"] = f"遊戲結束！獲勝者: {winner}。任一玩家可輸入 r 重新開始。"
 
@@ -757,7 +780,7 @@ def gameLoop(gm, name, room_id):
         isMyTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
         hint = ""
         if state["status"] == "finished":
-            hint = f"\n遊戲結束！冠軍是: {state['winner']}"
+            hint = "\n遊戲結束！和局" if state.get("draw") else f"\n遊戲結束！冠軍是: {state['winner']}"
         elif state["status"] == "waiting":
             hint = f"\n等待玩家中... ({len(state['players'])}/{state['max_players']})"
         elif isMyTurn:

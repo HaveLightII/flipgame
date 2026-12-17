@@ -100,6 +100,136 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(s["winner"], "A")
 
 
+class RuleBalanceTest(unittest.TestCase):
+    def finish(self, scores, kings, last, players=("A", "B")):
+        gm = makeGame(players)
+        s = gm.get_state()
+        s["scores"] = dict(scores)
+        s["kings_held"] = dict(kings)
+        s["last_score"] = dict(last)
+        gm.finalize_game(s, list(players))
+        return s
+
+    def testHigherScoreWins(self):
+        s = self.finish({"A": 1, "B": 2}, {"A": 1, "B": 1}, {"A": 9, "B": 3})
+        self.assertEqual(s["winner"], "B")
+        self.assertFalse(s["draw"])
+
+    def testTieBrokenByKings(self):
+        s = self.finish({"A": 2, "B": 2}, {"A": 0, "B": 1}, {"A": 9, "B": 3})
+        self.assertEqual(s["winner"], "B")
+
+    def testTieBrokenByLaterScorer(self):
+        s = self.finish({"A": 2, "B": 2}, {"A": 1, "B": 1}, {"A": 4, "B": 7})
+        self.assertEqual(s["winner"], "B")
+
+    def testTieIsNotGivenToFirstSeat(self):
+        s = self.finish({"A": 2, "B": 2}, {"A": 1, "B": 1}, {"A": 8, "B": 5})
+        self.assertEqual(s["winner"], "A")
+        s = self.finish({"A": 2, "B": 2}, {"A": 1, "B": 1}, {"A": 5, "B": 8})
+        self.assertEqual(s["winner"], "B")
+
+    def testFullTieIsDraw(self):
+        s = self.finish({"A": 0, "B": 0}, {"A": 0, "B": 0}, {"A": -1, "B": -1})
+        self.assertIsNone(s["winner"])
+        self.assertTrue(s["draw"])
+        self.assertEqual(s["status"], "finished")
+        self.assertIn("和局", s["msg"])
+
+    def playerOneMatch(self, gm, scoreA=0, scoreB=0):
+        s = gm.get_state()
+        s["status"] = "playing"
+        s["turn_index"] = 0
+        s["kings_taken_count"] = 2
+        s["kings_held"] = {"A": 1, "B": 1}
+        s["scores"] = {"A": scoreA, "B": scoreB}
+        s["board"][0] = {"side": 0, "king": False}
+        s["board"][1] = {"side": 0, "king": False}
+        s["board"][2] = {"side": 1, "king": False}
+        return s
+
+    def testLeadOfTwoEndsGame(self):
+        gm = makeGame()
+        s = self.playerOneMatch(gm, scoreA=1, scoreB=0)
+        ok, _ = gm.play_turn(s, "A", "D1 0")
+        self.assertTrue(ok)
+        s = gm.get_state()
+        self.assertEqual(s["scores"]["A"], 2)
+        self.assertEqual(s["status"], "finished")
+        self.assertEqual(s["winner"], "A")
+
+    def testLeadOfOneContinues(self):
+        gm = makeGame()
+        s = self.playerOneMatch(gm, scoreA=0, scoreB=0)
+        ok, _ = gm.play_turn(s, "A", "D1 0")
+        self.assertTrue(ok)
+        s = gm.get_state()
+        self.assertEqual(s["scores"]["A"], 1)
+        self.assertEqual(s["status"], "playing")
+
+    def testThresholdIndependentOfRoomSize(self):
+        gm = makeGame(("A", "B", "C", "D"))
+        s = gm.get_state()
+        s["status"] = "playing"
+        s["turn_index"] = 0
+        s["kings_taken_count"] = 2
+        s["kings_held"] = {"A": 1, "B": 1, "C": 0, "D": 0}
+        s["scores"] = {"A": 1, "B": 0, "C": 0, "D": 0}
+        s["board"][0] = {"side": 0, "king": False}
+        s["board"][1] = {"side": 0, "king": False}
+        s["board"][2] = {"side": 1, "king": False}
+        ok, _ = gm.play_turn(s, "A", "D1 0")
+        self.assertTrue(ok)
+        s = gm.get_state()
+        self.assertEqual(s["status"], "finished")
+        self.assertEqual(s["winner"], "A")
+
+    def testLastScoreAndMovesRecorded(self):
+        gm = makeGame()
+        s = gm.get_state()
+        s["status"] = "playing"
+        s["turn_index"] = 0
+        s["board"][0] = {"side": 0, "king": False}
+        s["board"][1] = {"side": 0, "king": False}
+        s["board"][2] = {"side": 1, "king": False}
+        gm.play_turn(s, "A", "D1 0")
+        s = gm.get_state()
+        self.assertEqual(s["moves"], 1)
+        self.assertEqual(s["last_score"]["A"], 1)
+        self.assertEqual(s["last_score"]["B"], -1)
+
+    def testFullBoardEndsGame(self):
+        gm = makeGame()
+        s = gm.get_state()
+        s["status"] = "playing"
+        s["turn_index"] = 0
+        sides = [1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, None]
+        for i, v in enumerate(sides):
+            s["board"][i] = None if v is None else {"side": v, "king": False}
+        s["scores"] = {"A": 1, "B": 0}
+        s["last_score"] = {"A": 0, "B": -1}
+        ok, _ = gm.play_turn(s, "A", "D4 0")
+        self.assertTrue(ok)
+        s = gm.get_state()
+        self.assertEqual(s["status"], "finished")
+        self.assertIn("棋盤已滿", s["msg"])
+        self.assertIsNotNone(s["winner"])
+
+    def testResetClearsNewFields(self):
+        gm = makeGame()
+        s = gm.get_state()
+        s["draw"] = True
+        s["moves"] = 9
+        s["last_score"] = {"A": 5, "B": 2}
+        s["status"] = "finished"
+        gm.save_state(s)
+        gm.reset_game()
+        s = gm.get_state()
+        self.assertFalse(s["draw"])
+        self.assertEqual(s["moves"], 0)
+        self.assertEqual(s["last_score"], {"A": -1, "B": -1})
+
+
 class RedrawTest(unittest.TestCase):
     def testNoRedrawWhileWaitingOnUnchangedState(self):
         gm = makeGame()
