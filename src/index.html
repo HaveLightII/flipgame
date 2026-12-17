@@ -9,10 +9,10 @@
 :root{--t1:#16363d;--t2:#0e2429;--ivory:#f2ecdf;--ivory2:#cfc6b0;--ink:#14171c;--ink2:#343b46;--brass:#c8a24a;--tx:#e8e4d8;--mu:#97b0ae;--line:#2c5058;--bad:#e0795f;--cell:min(18.5vw,104px);--ok:#8fd6b0;--onacc:#1b1a14;--pan:rgba(0,0,0,.22);--cr:10px;--ar:1.2;--tg0:#f2ecdf;--tg1:#14171c;--edge0:var(--ink2);--edge1:var(--ivory2);--bg:radial-gradient(120% 90% at 50% 0,var(--t1),var(--t2));--face0:radial-gradient(circle at 50% 50%,var(--ink2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ink);--face1:radial-gradient(circle at 50% 50%,var(--ivory2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ivory)}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--tx);min-height:100vh;font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+body{background:var(--bg);color:var(--tx);min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
 h1,h2,.serif{font-family:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU",Georgia,serif;margin:0}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;padding:14px clamp(16px,4vw,40px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:14px}
@@ -34,8 +34,8 @@ main{padding:clamp(20px,4vw,48px) clamp(16px,4vw,40px);max-width:1080px;margin:a
 .panel h2{font-size:24px}
 .sub{margin:-8px 0 4px;color:var(--mu);font-size:14px}
 label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu)}
-input,select{background:var(--t2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--tx)}
-.names{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input,select{min-width:0;background:var(--t2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--tx)}
+.names{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1}
 .go{background:var(--brass);color:var(--onacc);border:0;border-radius:8px;padding:10px 18px;font-weight:700}
@@ -88,7 +88,7 @@ aside{display:flex;flex-direction:column;gap:16px}
 dialog{background:var(--t2);color:var(--tx);border:1px solid var(--brass);border-radius:14px;max-width:560px;padding:24px 28px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin-bottom:10px}dialog ol{padding-left:1.3em;margin:0 0 14px}dialog li{margin-bottom:6px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--bad);color:var(--onacc);padding:8px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--bad);color:var(--onacc);padding:8px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 .topr select{background:var(--t2);color:var(--tx);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
 html[data-theme=go]{--t1:#7a5230;--t2:#3b2512;--ink:#111;--ink2:#444;--ivory:#f4f1e8;--ivory2:#cfc9b8;--brass:#f0c15a;--tx:#f5ead6;--mu:#d2b894;--line:#8a6338;--bad:#ff8a6b;--ok:#b8e08a;--onacc:#2a1a0a;--pan:rgba(30,16,6,.35);--cr:50%;--ar:1;--tg0:#f4f1e8;--tg1:#111;--edge0:#000;--edge1:#a8a290;--face0:radial-gradient(circle at 35% 30%,#5e5e5e,#1a1a1a 55%,#000);--face1:radial-gradient(circle at 35% 30%,#fff,#e8e3d4 60%,#bdb7a4)}
@@ -100,7 +100,43 @@ html{color-scheme:dark}
 html[data-theme=paper]{color-scheme:light}
 html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--ivory:#e9e6df;--ivory2:#a9a59a;--brass:#7aa2f7;--tx:#e6e6ea;--mu:#9a9aa8;--line:#34363f;--bad:#ff7b72;--ok:#7ee0a0;--onacc:#0b1020;--pan:rgba(255,255,255,.04);--cr:10px;--edge0:#5d6270;--edge1:#a9a59a;--face0:repeating-linear-gradient(135deg,#ffffff08 0 2px,transparent 2px 8px),linear-gradient(145deg,#2a2d35,#14161b);--face1:repeating-linear-gradient(135deg,#00000008 0 2px,transparent 2px 8px),linear-gradient(145deg,#f1eee8,#d6d2c7)}
 [hidden]{display:none!important}
-@media(max-width:860px){.modes,.layout{grid-template-columns:1fr}.layout{justify-items:center}aside{width:100%;max-width:520px}}
+@media(max-width:860px){
+.modes{grid-template-columns:minmax(0,1fr)}
+.layout{display:flex;flex-direction:column;align-items:center;gap:12px}
+aside{display:contents}
+.banner{order:1;width:100%;max-width:520px}
+.board{order:2}
+#ctl{order:3;width:100%;max-width:520px;position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:5}
+#ctl:empty{display:none}
+#ctl .ctl{background:var(--t2)}
+.players{order:4;width:100%;max-width:520px}
+}
+@media(max-width:600px){
+:root{--cell:calc((100vw - 90px)/4)}
+.top{padding:8px 12px;gap:8px;flex-wrap:wrap}
+.brand{gap:10px}
+.brand h1{font-size:22px}
+.logo{transform:scale(.85);transform-origin:left center}
+.topr{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.topr select{max-width:8.5em;font-size:14px;min-height:36px}
+.ghostbtn{padding:6px 14px;min-height:36px}
+main{padding:14px 12px 20px}
+.lead{font-size:18px;margin-bottom:16px}
+.panel{padding:16px}
+.panel h2{font-size:21px}
+input,select{font-size:16px;min-height:44px}
+.go,.alt{min-height:46px}
+.board{grid-template-columns:20px repeat(4,var(--cell));gap:6px;padding:10px;border-radius:12px}
+.crown{top:-6px;right:-6px;width:20px;height:20px;font-size:11px;line-height:20px}
+.banner{padding:8px 12px}
+.banner b{font-size:17px}
+.log{font-size:13px}
+.pl{padding:6px 10px;gap:8px}
+.chip{min-height:46px}
+.hint{font-size:13px}
+dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:18px 20px}
+#toast{max-width:calc(100vw - 24px);text-align:center}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -163,6 +199,7 @@ const ENTRIES=["entry.1477496824","entry.1953206184","entry.2135558636"];
 const SALT="flipgame-room-v2",ROUNDS=600000,POLL=2000,MAX_FAIL=5,MAX_STALE=30;
 const SEATS=["#c8a24a","#6fbf9b","#e0795f","#a99be0"];
 const $=s=>document.querySelector(s);
+const touch=matchMedia("(pointer:coarse)").matches;
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a))x==="class"?e.className=y:x==="style"?e.style.cssText=y:e.setAttribute(x,y);e.append(...k);return e};
 const LINES=(()=>{const l=[];for(let r=0;r<4;r++)l.push([0,1,2,3].map(c=>r*4+c));for(let c=0;c<4;c++)l.push([0,1,2,3].map(r=>r*4+c));l.push([0,5,10,15],[3,6,9,12]);return l})();
 const coord=i=>String.fromCharCode(65+i%4)+(Math.floor(i/4)+1);
@@ -349,7 +386,7 @@ function render(){
   else if(app.online&&!s.players.includes(me))title="你已被淘汰，觀戰中";
   else if(myTurn){const sd=x=>x.side?"白":"黑";
     if(s.status==="setup")title=`輪到你設置王牌（已選 ${app.sel.length}/2${app.sel.length?"："+app.sel.map(x=>coord(x.idx)+sd(x)).join("、"):""}）`;
-    else if(app.sel.length)title=`預備放置 ${coord(app.sel[0].idx)}（${sd(app.sel[0])}），按 Enter 確認`;
+    else if(app.sel.length)title=`預備放置 ${coord(app.sel[0].idx)}（${sd(app.sel[0])}），${touch?"按下方按鈕確認":"按 Enter 確認"}`;
     else title=app.online?"輪到你出牌":`輪到 ${me} 出牌`}
   else title=`現在是 ${cur(s)} 的回合`;
   ban.style.setProperty("--c",active?seat(cur(s)):"var(--brass)");
@@ -378,7 +415,7 @@ function render(){
     const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:"請選擇空格"));
     go.disabled=!ok;go.onclick=confirmMove;
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},s.status==="setup"?"點空格選王牌位置：點已選的格子可取消，選滿兩格後再點新格會取代最早選的；切換黑／白會改最後選的那張。按 Enter 或確認設置。":"選擇面，點一個空格，再按 Enter 或再點一次同一格確認。"),chips,h("div",{class:"row"},go,clr));
+    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置：點已選的格子可取消，選滿兩格後再點新格會取代最早選的；切換黑／白會改最後選的那張。按 Enter 或確認設置。":"選擇面，點一個空格，再按 Enter 或再點一次同一格確認。")),chips,h("div",{class:"row"},go,clr));
     ctl.append(box);
   }
 }
