@@ -304,6 +304,38 @@ class DbErrorTest(unittest.TestCase):
         self.assertGreaterEqual(draw.call_count, 1)
 
 
+class DependencyExitTest(unittest.TestCase):
+    def testMissingPackageShowsInstallHint(self):
+        error = ModuleNotFoundError("No module named 'cryptography'", name="cryptography")
+        message = str(main.dependencyExit("cryptography", error))
+        self.assertIn("缺少 cryptography", message)
+        self.assertIn(main.sys.executable + " -m pip install cryptography", message)
+
+    def testBrokenInstallShowsOriginalError(self):
+        error = ImportError("DLL load failed while importing _rust")
+        message = str(main.dependencyExit("cryptography", error))
+        self.assertNotIn("缺少", message)
+        self.assertIn("已安裝但無法載入", message)
+        self.assertIn("DLL load failed while importing _rust", message)
+
+    def testSubmoduleFailureIsNotReportedAsMissing(self):
+        error = ModuleNotFoundError("No module named '_cffi_backend'", name="_cffi_backend")
+        message = str(main.dependencyExit("cryptography", error))
+        self.assertIn("_cffi_backend", message)
+        self.assertNotIn("缺少", message)
+
+    def testRoomCipherReportsRealCause(self):
+        real = __import__
+        def fakeImport(name, *args, **kwargs):
+            if name.startswith("cryptography"):
+                raise ImportError("libssl.so.3: cannot open shared object file")
+            return real(name, *args, **kwargs)
+        with mock.patch("builtins.__import__", fakeImport):
+            with self.assertRaises(SystemExit) as ctx:
+                main.RoomCipher("secret")
+        self.assertIn("libssl.so.3", str(ctx.exception))
+
+
 class MissingStateTest(unittest.TestCase):
     def testMissingStateRetriesThenStops(self):
         gm = makeGame()

@@ -34,6 +34,17 @@ class DBError(Exception):
     """資料庫連線或回應異常"""
 
 
+def dependencyExit(package, error):
+    install = f"{sys.executable} -m pip install {package}"
+    if isinstance(error, ModuleNotFoundError) and error.name == package:
+        return SystemExit(f"缺少 {package}，請先執行: {install}")
+    return SystemExit(
+        f"{package} 已安裝但無法載入（{type(error).__name__}: {error}）\n"
+        f"目前使用的 Python: {sys.executable}\n"
+        f"可嘗試重新安裝: {install} --upgrade --force-reinstall"
+    )
+
+
 class RoomCipher:
     """由房間密語導出公開的 roomId 與不公開的 AES-256-GCM 金鑰，格式與網頁版相同"""
 
@@ -42,8 +53,8 @@ class RoomCipher:
             from cryptography.hazmat.primitives import hashes
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
             from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-        except ImportError:
-            raise SystemExit("缺少 cryptography，請先執行: python -m pip install cryptography")
+        except ImportError as e:
+            raise dependencyExit("cryptography", e)
         password = unicodedata.normalize("NFC", secret).encode("utf-8")
         master = hashlib.pbkdf2_hmac("sha256", password, KDF_SALT, KDF_ROUNDS, 32)
 
@@ -79,8 +90,8 @@ class SheetDB:
     def __init__(self, csvUrl, formUrl, entries, liveUrl=None, sheetName=None):
         try:
             import requests
-        except ImportError:
-            raise SystemExit("缺少 requests，請先執行: python -m pip install requests")
+        except ImportError as e:
+            raise dependencyExit("requests", e)
         self.requests = requests
         self.csvUrl = csvUrl
         self.liveUrl = liveUrl
@@ -656,8 +667,8 @@ class AsyncInput:
 def discoverEntries(formUrl):
     try:
         import requests
-    except ImportError:
-        raise SystemExit("缺少 requests，請先執行: python -m pip install requests")
+    except ImportError as e:
+        raise dependencyExit("requests", e)
     pageUrl = formUrl.rsplit("/", 1)[0] + "/viewform"
     try:
         response = requests.get(pageUrl, timeout=REQUEST_TIMEOUT)
