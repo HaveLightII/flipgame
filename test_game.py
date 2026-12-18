@@ -13,7 +13,7 @@ import urllib.parse
 from unittest import mock
 
 from flipgame import cli as main
-from flipgame import npc
+from flipgame import history, npc
 
 
 def makeGame(players=("A", "B")):
@@ -862,6 +862,47 @@ class NpcChoiceTest(unittest.TestCase):
             npc.chooseKings(playingState({}), "A")
 
 
+class HistoryTest(unittest.TestCase):
+    def testExportImportReplayAndReview(self):
+        gm, npcList = main.startSolo("玩家1", 2)
+        state = gm.get_state()
+        hist = history.historyObserve(None, None, copy.deepcopy(state), "單人")
+        rng = random.Random(42)
+        guard = 0
+        while state["status"] in ("setup", "playing") and guard < 100:
+            guard += 1
+            prev = copy.deepcopy(state)
+            cur = main.currentPlayer(state)
+            if cur in npcList:
+                main.npcAct(gm, state, cur, "normal", rng)
+            elif state["status"] == "setup":
+                kings = npc.chooseKings(state, cur, rng)
+                gm.place_king_setup(state, cur, [f"{main.index_to_coords(k['idx'])} {k['side']}" for k in kings])
+            else:
+                move = npc.chooseMove(state, cur, "normal", rng)
+                gm.play_turn(state, cur, f"{main.index_to_coords(move['idx'])} {move['side']}")
+            state = gm.get_state()
+            hist = history.historyObserve(hist, prev, copy.deepcopy(state), "單人")
+        self.assertEqual(state["status"], "finished")
+        self.assertFalse(hist["partial"])
+        self.assertTrue(hist["moves"])
+        text = history.historyText(hist)
+        self.assertTrue(text.startswith("flipgame 對局紀錄 v1"))
+        parsed = history.parseHistory(text)
+        self.assertEqual(parsed["moves"], hist["moves"])
+        states, final = history.replayHistory(parsed)
+        self.assertEqual(final["status"], "finished")
+        self.assertEqual(final["winner"], state["winner"])
+        self.assertEqual(len(states), len(hist["moves"]) + 1)
+        ev = history.evaluateMove(states[0], parsed["moves"][0])
+        self.assertIn("best", ev)
+        self.assertGreaterEqual(ev["loss"], 0)
+        lines = history.reviewLines(parsed)
+        self.assertEqual(len(lines), len(hist["moves"]) + 1)
+        with self.assertRaises(ValueError):
+            history.parseHistory("hello")
+
+
 class TuiTest(unittest.TestCase):
     def makeTui(self, keys=()):
         class FakeScreen:
@@ -905,11 +946,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.4.2")
+        self.assertEqual(main.__version__, "0.5.0")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.4.2")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.0")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)

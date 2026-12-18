@@ -8,10 +8,10 @@ const start = html.indexOf("const LINES=");
 const end = html.indexOf("const utf8=");
 assert.ok(start >= 0 && end > start, "找不到 index.html 的規則與 NPC 區段");
 const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
-const context = vm.createContext({ DECIDE: decide, performance, setTimeout });
+const context = vm.createContext({ DECIDE: decide, performance, setTimeout, structuredClone });
 const api = vm.runInContext(
   html.slice(start, end) +
-    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor})",
+    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor,historyText,parseHistory,replayHistory,evaluateMove,historyObserve})",
   context,
 );
 
@@ -221,15 +221,15 @@ test("本機大廳每個座位都有類型與難度，預設座位2為 NPC", () 
   assert.match(html, /400\+Math\.random\(\)\*400/);
 });
 
-test("App 版號一致為 0.4.2", () => {
+test("App 版號一致為 0.5.0", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.4.2");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.5.0");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.4.2");
-  assert.equal(lock.packages[""].version, "0.4.2");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.4.2");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.4\.2"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.4\.2"/);
+  assert.equal(lock.version, "0.5.0");
+  assert.equal(lock.packages[""].version, "0.5.0");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.0");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.0"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.0"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
@@ -288,4 +288,39 @@ test("重複點擊預放牌行為可切換，預設確認", () => {
   assert.match(html, /flipRepeatConfirm/);
   assert.match(html, /重複點擊預放牌：/);
   assert.match(html, /if\(app\.repeatConfirm\)return confirmMove\(\);\s+app\.sel=\[\];/);
+});
+
+test("對局紀錄匯出、匯入、重播與回顧評估", () => {
+  const rng = rng32(42);
+  const state = api.newState("玩家1", 2);
+  api.joinState(state, "NPC");
+  state.status = "setup";
+  state.setup_player_index = 0;
+  state.turn_index = 0;
+  let hist = api.historyObserve(null, null, structuredClone(state), "單機");
+  let prev = structuredClone(state);
+  api.placeKings(state, api.chooseKings(state, "玩家1", rng));
+  hist = api.historyObserve(hist, prev, structuredClone(state), "單機");
+  let guard = 0;
+  while (state.status === "playing" && guard++ < 100) {
+    prev = structuredClone(state);
+    const player = api.cur(state);
+    const move = api.chooseMove(state, player, "normal", rng);
+    api.playTurn(state, player, move.idx, move.side);
+    hist = api.historyObserve(hist, prev, structuredClone(state), "單機");
+  }
+  assert.equal(state.status, "finished");
+  assert.equal(hist.partial, false);
+  assert.ok(hist.moves.length > 0);
+  const text = api.historyText(hist);
+  assert.ok(text.startsWith("flipgame 對局紀錄 v1"));
+  const parsed = api.parseHistory(text);
+  assert.deepEqual(parsed.moves, hist.moves);
+  const replay = api.replayHistory(parsed);
+  assert.equal(replay.final.status, "finished");
+  assert.equal(replay.final.winner, state.winner);
+  assert.equal(replay.states.length, hist.moves.length + 1);
+  const ev = api.evaluateMove(replay.states[0], parsed.moves[0]);
+  assert.ok(ev.best && ev.loss >= 0 && ev.label);
+  assert.throws(() => api.parseHistory("hello"), /不是 flipgame 對局紀錄/);
 });

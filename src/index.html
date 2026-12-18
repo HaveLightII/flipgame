@@ -172,6 +172,11 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto
       <label>建立房間時的人數<select id="oN"><option>2</option><option>3</option><option>4</option></select></label>
       <div class="row"><button class="go" id="bCreate">建立房間</button><button class="alt" id="bJoin">加入房間</button></div>
     </div>
+    <div class="panel">
+      <h2>對局回顧</h2><p class="sub">匯入匯出的對局紀錄（.txt），逐步檢視每一步的評估與專家建議</p>
+      <label>對局紀錄檔案<input type="file" id="histFile" accept=".txt,text/plain"></label>
+      <button class="go" id="bImport">匯入並回顧</button>
+    </div>
   </div>
   <p class="note" id="homeErr" role="alert"></p>
 </section>
@@ -491,6 +496,131 @@ function chooseKings(state,me,rng=Math.random){
   return best;
 }
 
+const HISTORY_VERSION="0.5.0";
+const sideText=side=>side?"白":"黑";
+const parseCoord=text=>(text.charCodeAt(0)-65)+(Number(text[1])-1)*4;
+function newHistory(players,mode){
+  return{version:HISTORY_VERSION,date:new Date().toISOString(),mode:mode||"",players:[...players],setupBy:null,kings:[],moves:[],result:null,partial:false};
+}
+function historyText(hist){
+  const lines=["flipgame 對局紀錄 v1",`版本：${hist.version||HISTORY_VERSION}`];
+  if(hist.date)lines.push(`日期：${hist.date}`);
+  if(hist.mode)lines.push(`模式：${hist.mode}`);
+  lines.push(`玩家：${hist.players.map(p=>JSON.stringify(p)).join(" ")}`);
+  if(hist.partial)lines.push("紀錄完整：否（中途加入或錯過著法）");
+  if(hist.setupBy&&hist.kings.length===2)lines.push(`王牌設置：${JSON.stringify(hist.setupBy)} ${hist.kings.map(k=>coord(k.idx)+sideText(k.side)).join(" ")}`);
+  lines.push("著法：");
+  hist.moves.forEach((m,i)=>lines.push(`${i+1}. ${JSON.stringify(m.player)} ${coord(m.idx)}${sideText(m.side)}`));
+  if(hist.result){
+    lines.push(`結果：${hist.result.draw?"和局":JSON.stringify(hist.result.winner)+" 獲勝"}`);
+    lines.push(`分數：${hist.players.map(p=>`${JSON.stringify(p)} ${hist.result.scores[p]||0}`).join("、")}`);
+    lines.push(`持有王牌：${hist.players.map(p=>`${JSON.stringify(p)} ${hist.result.kingsHeld[p]||0}`).join("、")}`);
+  }
+  return lines.join("\n")+"\n";
+}
+function parseHistory(text){
+  const lines=String(text).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  if(!lines.length||!lines[0].startsWith("flipgame 對局紀錄"))throw new Error("不是 flipgame 對局紀錄");
+  const hist=newHistory([],"");
+  const quoted=s=>[...s.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(m=>JSON.parse(m[0]));
+  for(const line of lines.slice(1)){
+    if(line.startsWith("版本："))hist.version=line.slice(3);
+    else if(line.startsWith("日期："))hist.date=line.slice(3);
+    else if(line.startsWith("模式："))hist.mode=line.slice(3);
+    else if(line.startsWith("玩家："))hist.players=quoted(line.slice(3));
+    else if(line.startsWith("紀錄完整：否"))hist.partial=true;
+    else if(line.startsWith("王牌設置：")){
+      const rest=line.slice(5),names=quoted(rest);
+      hist.setupBy=names[0]||null;
+      hist.kings=[...rest.matchAll(/([A-D][1-4])(黑|白)/g)].map(m=>({idx:parseCoord(m[1]),side:m[2]==="白"?1:0}));
+    }else{
+      const m=line.match(/^\d+\.\s+("(?:[^"\\]|\\.)*")\s+([A-D][1-4])(黑|白)$/);
+      if(m)hist.moves.push({player:JSON.parse(m[1]),idx:parseCoord(m[2]),side:m[3]==="白"?1:0});
+    }
+  }
+  if(hist.players.length<2||hist.players.length>4)throw new Error("紀錄的玩家人數不正確");
+  if(!hist.setupBy||hist.kings.length!==2)throw new Error("紀錄缺少王牌設置");
+  return hist;
+}
+function replayHistory(hist){
+  const s=newState(hist.players[0],hist.players.length);
+  for(const p of hist.players.slice(1))joinState(s,p);
+  s.status="setup";s.setup_player_index=hist.players.indexOf(hist.setupBy);s.turn_index=s.setup_player_index;
+  if(s.setup_player_index<0)throw new Error("王牌設置者不在玩家名單中");
+  const placed=placeKings(s,hist.kings);
+  if(!placed[0])throw new Error(placed[1]||"王牌設置不合法");
+  const states=[structuredClone(s)];
+  for(const m of hist.moves){
+    if(s.status!=="playing")throw new Error("紀錄在對局結束後仍有著法");
+    if(cur(s)!==m.player)throw new Error(`第 ${states.length} 手應由 ${cur(s)} 落子，紀錄卻是 ${m.player}`);
+    const r=playTurn(s,m.player,m.idx,m.side);
+    if(!r[0])throw new Error(`第 ${states.length} 手不合法：${r[1]}`);
+    states.push(structuredClone(s));
+  }
+  return{states,final:s};
+}
+function reviewLabel(loss){
+  if(loss<=0.5)return"最佳";
+  if(loss<=3)return"良好";
+  if(loss<=10)return"失誤";
+  return"嚴重失誤";
+}
+function evaluateMove(state,chosen){
+  const sim=Sim.fromState(state),me=sim.current();
+  const empties=emptyMoves(sim).length/2;
+  const depth=sim.n>2?2:(empties>10?3:4);
+  const clock={nodes:0,last:nowMs()};
+  let best=null,bestValue=-1e9,chosenValue=null;
+  for(const[idx,side]of orderedMoves(sim)){
+    const c=sim.clone();c.play(me,idx,side);
+    const gen=alphaBeta(c,me,depth-1,-1e9,1e9,clock);
+    let r;while(!(r=gen.next()).done){}
+    const v=r.value;
+    if(idx===chosen.idx&&side===chosen.side)chosenValue=v;
+    if(v>bestValue){bestValue=v;best={idx,side}}
+  }
+  const loss=Math.max(0,bestValue-(chosenValue??bestValue));
+  return{best,bestValue,chosenValue,loss,label:reviewLabel(loss),depth};
+}
+function inferMove(prev,next){
+  if(!prev||prev.status!=="playing")return null;
+  const player=cur(prev);
+  for(let idx=0;idx<16;idx++){
+    if(prev.board[idx])continue;
+    for(const side of[0,1]){
+      const s=structuredClone(prev);
+      if(!playTurn(s,player,idx,side)[0])continue;
+      if(JSON.stringify(s.board)===JSON.stringify(next.board)
+        &&JSON.stringify(s.scores)===JSON.stringify(next.scores)
+        &&JSON.stringify(s.kings_held)===JSON.stringify(next.kings_held)
+        &&s.status===next.status)return{player,idx,side};
+    }
+  }
+  return null;
+}
+function historyObserve(hist,prev,next,mode){
+  const players=next.all_players?.length?next.all_players:next.players;
+  const fresh=next.status==="setup"&&(next.moves||0)===0&&(!prev||prev.status==="finished"||(prev.moves||0)>0);
+  if(!hist||fresh||JSON.stringify(hist.players)!==JSON.stringify(players)){
+    hist=newHistory(players,mode);
+    if(next.status!=="waiting"&&next.status!=="setup")hist.partial=true;
+  }
+  if(prev&&prev.status==="setup"&&next.status==="playing"){
+    hist.setupBy=cur(prev);
+    hist.kings=next.board.map((c,i)=>c&&c.king?{idx:i,side:c.side}:null).filter(Boolean);
+  }
+  if(prev&&(next.moves||0)>(prev.moves||0)){
+    if((next.moves||0)-(prev.moves||0)===1){
+      const move=inferMove(prev,next);
+      if(move)hist.moves.push(move);else hist.partial=true;
+    }else hist.partial=true;
+  }
+  if(next.status==="finished"){
+    hist.result={winner:next.winner,draw:!!next.draw,scores:{...next.scores},kingsHeld:{...next.kings_held}};
+  }
+  return hist;
+}
+
 const utf8=new TextEncoder();
 const toB64=b=>btoa(String.fromCharCode(...b));
 const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -567,7 +697,7 @@ class SheetDB{
   }
 }
 
-const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null,cursor:5,kb:false,repeatConfirm:true};
+const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null,cursor:5,kb:false,repeatConfirm:true,hist:null,histPrev:null,review:null};
 const LEVEL_LABELS={easy:"簡單",normal:"普通",hard:"困難",expert:"專家"};
 const npcLevel=name=>app.online?null:app.npcs.get(name)||null;
 const isNpcTurn=s=>!!s&&(s.status==="setup"||s.status==="playing")&&!!npcLevel(cur(s));
@@ -598,6 +728,45 @@ function savePrevCache(){
   }catch{}
 }
 function trackPrev(s){app.cache=prevCacheUpdate(app.cache,s);savePrevCache()}
+function trackHistory(s){
+  app.hist=historyObserve(app.hist,app.histPrev,s,app.online?"連線":"單機");
+  app.histPrev=structuredClone(s);
+}
+function exportHistory(){
+  if(!app.hist||!app.hist.moves.length)return toast("尚無可匯出的對局紀錄");
+  const blob=new Blob([historyText(app.hist)],{type:"text/plain;charset=utf-8"});
+  const a=document.createElement("a");
+  const d=new Date(),pad=n=>String(n).padStart(2,"0");
+  a.href=URL.createObjectURL(blob);
+  a.download=`flipgame-history-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.txt`;
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast(app.hist.partial?"已匯出紀錄（不完整：中途加入或錯過著法）":"已匯出對局紀錄");
+}
+async function openReview(hist){
+  let replay;
+  try{replay=replayHistory(hist)}catch(e){return toast("回顧失敗："+e.message)}
+  app.review={hist,states:replay.states,evals:[],index:0,done:false};
+  app.viewPrev=null;app.sel=[];
+  render();
+  for(let i=0;i<hist.moves.length;i++){
+    if(!app.review||app.review.hist!==hist)return;
+    app.review.evals[i]=evaluateMove(replay.states[i],hist.moves[i]);
+    if(i%4===3){render();await new Promise(r=>setTimeout(r,0))}
+  }
+  if(app.review&&app.review.hist===hist){app.review.done=true;render()}
+}
+function reviewInfo(){
+  const r=app.review,i=r.index;
+  if(i===0)return{title:"對局回顧：王牌設置後",log:`${r.hist.setupBy} 設置王牌 ${r.hist.kings.map(k=>coord(k.idx)+sideText(k.side)).join("、")}，共 ${r.hist.moves.length} 手。${r.done?"評估完成。":"評估計算中..."}`};
+  const m=r.hist.moves[i-1],ev=r.evals[i-1],after=r.states[i];
+  const score=r.hist.players.map(p=>`${p} ${after.scores[p]||0} 分/${after.kings_held[p]||0} 王`).join("、");
+  if(!ev)return{title:`第 ${i} 手：${m.player} ${coord(m.idx)}${sideText(m.side)}`,log:`評估計算中...（${score}）`};
+  const best=`${coord(ev.best.idx)}${sideText(ev.best.side)}`;
+  const same=ev.best.idx===m.idx&&ev.best.side===m.side;
+  return{title:`第 ${i} 手：${m.player} ${coord(m.idx)}${sideText(m.side)}（${ev.label}）`,
+    log:`本手價值 ${ev.chosenValue}，專家建議 ${best}（價值 ${ev.bestValue}）${same?"，與本手相同":`，價值損失 ${ev.loss}`}。${score}。`};
+}
 function togglePrev(){
   if(app.viewPrev)app.viewPrev=null;
   else if(app.cache?.prev)app.viewPrev=cloneBoard(app.cache.prev);
@@ -615,11 +784,11 @@ function setConn(kind,text){const c=$("#conn");c.hidden=!app.online;c.className=
 function homeErr(m){$("#homeErr").textContent=m||""}
 
 function render(){
-  const s=app.st;if(!s)return;
+  const s=app.review?app.review.states[app.review.index]:app.st;if(!s)return;
   const me=app.online?app.me:cur(s);
-  const active=s.status==="setup"||s.status==="playing";
-  const npcTurn=isNpcTurn(s);
-  const view=app.viewPrev;
+  const active=!app.review&&(s.status==="setup"||s.status==="playing");
+  const npcTurn=!app.review&&isNpcTurn(s);
+  const view=app.review?s.board:app.viewPrev;
   const myTurn=active&&cur(s)===me&&!npcTurn&&!view;
   if(!myTurn&&!npcTurn)app.sel=[];
   if(myTurn&&app.kb&&s.board[app.cursor]&&!app.sel.some(x=>x.idx===app.cursor)){
@@ -644,7 +813,8 @@ function render(){
   });
   const ban=$("#banner");ban.replaceChildren();
   let title;
-  if(view)title="上一步版面（唯讀）";
+  if(app.review)title=reviewInfo().title;
+  else if(view)title="上一步版面（唯讀）";
   else if(s.status==="waiting")title=`等待玩家加入（${s.players.length}/${s.max_players}）`;
   else if(s.status==="finished")title=s.draw?"和局":`獲勝者：${s.winner}`;
   else if(app.online&&!s.players.includes(me))title="你已被淘汰，觀戰中";
@@ -659,8 +829,8 @@ function render(){
     else title=app.online?"輪到你出牌":`輪到 ${me} 出牌`}
   else title=`現在是 ${cur(s)} 的回合`;
   ban.style.setProperty("--c",active?seat(cur(s)):"var(--brass)");
-  ban.append(h("b",{},title),h("div",{class:"log"},view?"這是上一步行動前的棋盤；分數與回合顯示為目前狀態。":s.msg));
-  if(view)ban.append(h("div",{class:"log"},s.msg));
+  ban.append(h("b",{},title),h("div",{class:"log"},app.review?reviewInfo().log:view?"這是上一步行動前的棋盤；分數與回合顯示為目前狀態。":s.msg));
+  if(view&&!app.review)ban.append(h("div",{class:"log"},s.msg));
   if(app.online)ban.append(h("div",{class:"log"},`房間密語：${app.secret}`));
   const ul=$("#players");ul.replaceChildren();
   all.forEach(p=>{
@@ -677,9 +847,24 @@ function render(){
   prevBtn.onclick=togglePrev;
   const repeatBtn=h("button",{class:"alt",id:"bRepeat","aria-pressed":String(app.repeatConfirm)},`重複點擊預放牌：${app.repeatConfirm?"確認":"取消"}`);
   repeatBtn.onclick=toggleRepeat;
-  if(s.status==="finished"){
-    ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn)));
+  if(app.review){
+    const r=app.review;
+    const prevStep=h("button",{class:"alt"},"上一手");prevStep.disabled=r.index<=0;
+    prevStep.onclick=()=>{r.index--;render()};
+    const nextStep=h("button",{class:"alt"},"下一手");nextStep.disabled=r.index>=r.hist.moves.length;
+    nextStep.onclick=()=>{r.index++;render()};
+    const slider=h("input",{type:"range",min:"0",max:String(r.hist.moves.length),value:String(r.index),"aria-label":"回顧進度"});
+    slider.oninput=()=>{r.index=+slider.value;render()};
+    const close=h("button",{class:"go"},"結束回顧");
+    close.onclick=()=>{app.review=null;if(app.st&&app.st.status==="finished")render();else leave()};
+    const exp=h("button",{class:"alt"},"匯出紀錄");
+    exp.onclick=()=>{const keep=app.hist;app.hist=r.hist;exportHistory();app.hist=keep};
+    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp)));
+  }else if(s.status==="finished"){
+    ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn),h("div",{class:"row"},h("button",{class:"alt",id:"bExport"},"匯出對局紀錄"),h("button",{class:"alt",id:"bReview"},"對局回顧"))));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);
+    $("#bExport").onclick=exportHistory;
+    $("#bReview").onclick=()=>app.hist?openReview(app.hist):toast("尚無對局紀錄");
   }else if(myTurn){
     const chips=h("div",{class:"chips"});
     [["黑",0],["白",1]].forEach(([t,v])=>{
@@ -699,7 +884,7 @@ function render(){
 }
 
 function cellClick(i){
-  const s=app.st;if(!s||app.viewPrev||s.board[i]||isNpcTurn(s))return;
+  const s=app.st;if(!s||app.review||app.viewPrev||s.board[i]||isNpcTurn(s))return;
   app.cursor=i;app.kb=false;
   const at=app.sel.findIndex(x=>x.idx===i);
   if(s.status==="setup"){
@@ -719,7 +904,7 @@ async function act(fn){
   const s=structuredClone(app.st),r=fn(s);
   if(!r[0]){toast(r[1]);app.busy=false;return}
   const next=r[2]||s;
-  try{if(app.online)await app.db.set(app.key,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;trackPrev(next)}
+  try{if(app.online)await app.db.set(app.key,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;trackPrev(next);trackHistory(next)}
   catch(e){toast(e.message)}
   app.busy=false;render();scheduleNpc();
 }
@@ -770,7 +955,7 @@ async function poll(){
       else{
         app.fail=0;setConn("ok","已連線");
         const j=JSON.stringify(s);
-        if(j!==app.last&&!app.busy){app.last=j;app.st=s;trackPrev(s);render()}
+        if(j!==app.last&&!app.busy){app.last=j;app.st=s;trackPrev(s);trackHistory(s);render()}
       }
     }catch(e){app.fail++;setConn("err",`連線異常 (${Math.min(app.fail,MAX_FAIL)}/${MAX_FAIL})`)}
   }
@@ -779,7 +964,7 @@ async function poll(){
 
 function enter(s){
   clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;app.kb=false;app.cursor=5;
+  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;app.kb=false;app.cursor=5;app.review=null;app.hist=null;app.histPrev=null;trackHistory(s);
   app.cache=prevCacheUpdate(loadPrevCache(),s);savePrevCache();
   $("#home").hidden=true;$("#game").hidden=false;$("#bHome").hidden=false;
   setConn("ok","已連線");$("#conn").hidden=!app.online;
@@ -789,7 +974,7 @@ function enter(s){
 }
 function leave(){
   clearTimeout(app.timer);clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;
+  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;app.review=null;app.hist=null;app.histPrev=null;
   $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");
 }
 
@@ -817,6 +1002,18 @@ async function online(create){
   setBusy(false);
 }
 
+$("#bImport").onclick=async()=>{
+  const file=$("#histFile").files[0];
+  if(!file)return homeErr("請先選擇對局紀錄檔案（.txt）");
+  try{
+    const hist=parseHistory(await file.text());
+    const replay=replayHistory(hist);
+    homeErr("");app.online=false;app.npcs=new Map();app.me=null;
+    enter(replay.final);
+    app.hist=hist;app.histPrev=structuredClone(replay.final);
+    openReview(hist);
+  }catch(e){homeErr("匯入失敗："+e.message)}
+};
 $("#bCreate").onclick=()=>online(true);
 $("#bJoin").onclick=()=>online(false);
 function syncSeats(){
@@ -858,6 +1055,7 @@ document.addEventListener("keydown",e=>{
   if(!s||$("#game").hidden||$("#rules").open||$("#askLeave").open||/^(INPUT|SELECT|TEXTAREA)$/.test(tg.tagName))return;
   if(e.key==="p"||e.key==="P"){togglePrev();return}
   if(e.key==="Escape"&&app.viewPrev){app.viewPrev=null;render();return}
+  if(app.review){if(e.key==="ArrowLeft"&&app.review.index>0){app.review.index--;render()}else if(e.key==="ArrowRight"&&app.review.index<app.review.hist.moves.length){app.review.index++;render()}return}
   if(isNpcTurn(s)||app.viewPrev)return;
   const me=app.online?app.me:cur(s);
   const myTurn=(s.status==="setup"||s.status==="playing")&&cur(s)===me;

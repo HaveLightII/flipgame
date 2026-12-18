@@ -17,11 +17,11 @@
 
 | 檔案 | 平台 | 備註 |
 | --- | --- | --- |
-| `flipgame_0.4.2_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.4.2_amd64.deb`，執行檔為 `flipgame-app` |
-| `flipgame-0.4.2-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
-| `flipgame-0.4.2-py3-none-any.whl` | 終端機 TUI（Python 3.8 以上） | `uv tool install --force ./flipgame-0.4.2-py3-none-any.whl`；Android 的 Termux 請見下方「終端機 TUI 版」一節 |
+| `flipgame_0.5.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.5.0_amd64.deb`，執行檔為 `flipgame-app` |
+| `flipgame-0.5.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
+| `flipgame-0.5.0-py3-none-any.whl` | 終端機 TUI（Python 3.8 以上） | `uv tool install --force ./flipgame-0.5.0-py3-none-any.whl`；Android 的 Termux 請見下方「終端機 TUI 版」一節 |
 
-0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。0.4.0 起，App 與終端機 TUI 版（前身為 CLI 0.7.1）統一版號並合併發行，不再分開發行；TUI 版版號由 0.7.1 降至 0.4.0，已安裝舊版者需強制重新安裝。0.4.1 新增查看上一步版面（本地快取，不新增房間狀態）、App 鍵盤操作（方向鍵移動、空白鍵換面、Enter 放置）與重複點擊預放牌確認／取消切換，房間格式未變，可與 0.4.0 連線對戰。0.4.2 強化 NPC 搜尋與王牌擺位（避開同線同面王牌被一線奪走），並修正滑鼠預選後改用鍵盤移動時原預選圖示未消失的問題；房間格式未變，可與 0.4.0、0.4.1 連線對戰。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。0.4.0 起，App 與終端機 TUI 版（前身為 CLI 0.7.1）統一版號並合併發行，不再分開發行；TUI 版版號由 0.7.1 降至 0.4.0，已安裝舊版者需強制重新安裝。0.4.1 新增查看上一步版面（本地快取，不新增房間狀態）、App 鍵盤操作（方向鍵移動、空白鍵換面、Enter 放置）與重複點擊預放牌確認／取消切換，房間格式未變，可與 0.4.0 連線對戰。0.4.2 強化 NPC 搜尋與王牌擺位（避開同線同面王牌被一線奪走），並修正滑鼠預選後改用鍵盤移動時原預選圖示未消失的問題；房間格式未變，可與 0.4.0、0.4.1 連線對戰。0.5.0 新增對局歷史與對局回顧：整局結束時可匯出整場對局紀錄（.txt）並逐步回顧每一步的價值、評級與專家建議著法，也可從主畫面匯入紀錄回顧；紀錄在本機觀察狀態變化推得，不寫入房間狀態，房間格式未變，可與 0.4.0 至 0.4.2 連線對戰。
 
 ## 遊戲規則
 
@@ -40,7 +40,7 @@
 | `src-tauri/` | Tauri 2 專案設定（識別碼 `com.havelight.flipgame`） |
 | `android/MainActivity.kt` | Android 用的 MainActivity，`tauri android init` 後需覆蓋 |
 | `app-icon.svg` | App 圖示來源，由 `tauri icon` 產生各尺寸圖示 |
-| `flipgame/` | 終端機 TUI 版（Python）；`cli.py` 為主程式（含 curses TUI 與文字備援介面），`npc.py` 為單人模式的 NPC |
+| `flipgame/` | 終端機 TUI 版（Python）；`cli.py` 為主程式（含 curses TUI 與文字備援介面），`npc.py` 為單人模式的 NPC，`history.py` 為對局紀錄與回顧 |
 | `test_game.py` | 終端機 TUI 版與 NPC 的單元測試 |
 | `test_npc.mjs` | 網頁版／App NPC 與 JS 規則一致性的 Node.js 測試 |
 | `packages/` | 歷來建置的 wheel 與 sdist |
@@ -52,6 +52,8 @@
 ### 單機模式（NPC）
 
 0.4.0 起，網頁版與 App 的單機模式每個座位都可選「玩家」或「NPC」，預設座位 1 為玩家、座位 2 為普通 NPC，其餘座位預設為 NPC；名稱可自訂，NPC 未填名稱時自動命名為 `NPC`、`NPC1` 等。全部座位設為玩家即為原來的熱座模式，全部設為 NPC 則可觀戰。NPC 只在本機模式運作，不會加入連線房間，狀態不連網、不寫檔；結束後按「再來一局」會保留各座位的玩家／NPC 與難度設定。
+
+對局歷史與回顧：單機與連線對局皆在本機記錄王牌設置與每一步著法（不寫入房間狀態；中途加入或錯過著法時紀錄標示不完整）。整局結束時可按「匯出對局紀錄」下載 .txt 紀錄，或按「對局回顧」逐步檢視棋盤、每一步的價值與評級（最佳／良好／失誤／嚴重失誤）及專家建議著法；主畫面「對局回顧」面板可匯入先前匯出的 .txt 紀錄回顧，App 與終端機版紀錄格式共用。
 
 2 人時每個 NPC 可選難度，策略與終端機 TUI 版相同：簡單為 35% 機率隨機落子、其餘用普通策略，普通為貪婪法，困難為 alpha-beta 搜尋深度 4，專家為深度 5（空格超過 10 格時深度減 1，避免等待過久）；評估除分數與持有王牌外，也計入王牌所在線的連線潛勢。3 至 4 人時 NPC 一律使用普通策略，難度選擇停用。王牌擺位以啟發式評分挑選，避開兩張王牌同線同面等易被一線奪走的擺法，並帶少量隨機。NPC 每步先等待 0.4 至 0.8 秒，搜尋運算會分段讓出介面執行緒，選定落子後會先預覽約 0.32 秒再放下。
 
@@ -186,7 +188,7 @@ python -m unittest -v test_game
 node --test test_npc.mjs
 ```
 
-Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 90 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
+Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 92 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
 
 ```
 LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -m unittest -q test_game

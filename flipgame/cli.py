@@ -15,7 +15,7 @@ import time
 import unicodedata
 import uuid
 
-from flipgame import __version__, npc
+from flipgame import __version__, history, npc
 
 # --- 資料庫後端 ---
 
@@ -775,9 +775,43 @@ SOLO_CHOICE = object()
 LEVEL_LABELS = {"easy": "簡單", "normal": "普通", "hard": "困難", "expert": "專家"}
 
 
+def defaultHistoryName():
+    return time.strftime("flipgame-history-%Y%m%d-%H%M%S.txt")
+
+
+def exportHistoryFile(hist, path=None):
+    path = path or defaultHistoryName()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(history.historyText(hist))
+    return path
+
+
+def printReview(hist, ask=None):
+    lines = history.reviewLines(hist)
+    print("\n=== 對局回顧 ===")
+    for line in lines:
+        print(line)
+    print("=== 回顧結束 ===")
+
+
+def importReview(path, ask=None):
+    with open(path, encoding="utf-8") as f:
+        hist = history.parseHistory(f.read())
+    printReview(hist, ask)
+    return hist
+
+
 def lobby(gm, name):
-    print("\n1. 建立新房間 (設定密語)\n2. 加入房間 (輸入密語)\n3. 單人模式 (對戰 NPC)")
+    print("\n1. 建立新房間 (設定密語)\n2. 加入房間 (輸入密語)\n3. 單人模式 (對戰 NPC)\n4. 匯入對局紀錄回顧")
     choice = input("請選擇: ")
+
+    if choice == "4":
+        path = input("對局紀錄檔案路徑 (.txt): ").strip()
+        try:
+            importReview(path)
+        except (OSError, ValueError) as e:
+            print(f"匯入失敗: {e}")
+        return None
 
     if choice == "3":
         return SOLO_CHOICE
@@ -909,6 +943,7 @@ def gameLoop(gm, name, room_id):
     failures = 0
     asyncInput = AsyncInput()
     cache = loadPrevCache(prevCacheKey(gm.room_id))
+    hist, histPrev = None, None
 
     while True:
         try:
@@ -931,6 +966,8 @@ def gameLoop(gm, name, room_id):
             time.sleep(POLL_SECONDS)
             continue
         failures = 0
+        hist = history.historyObserve(hist, histPrev, state, "連線")
+        histPrev = copy.deepcopy(state)
         newCache = prevCacheUpdate(cache, state)
         if newCache != cache:
             cache = newCache
@@ -944,7 +981,7 @@ def gameLoop(gm, name, room_id):
             lastFrame = frame
 
         if state["status"] == "finished":
-            prompt = "\n輸入 'r' 重新開始此房間遊戲，'p' 查看上一步版面，或按 Ctrl+C 離開: "
+            prompt = "\n輸入 'r' 重新開始，'p' 查看上一步，'e' 匯出對局紀錄，'v' 對局回顧，或按 Ctrl+C 離開: "
             if redrawn:
                 asyncInput.start(prompt)
             action = asyncInput.poll(POLL_SECONDS)
@@ -955,6 +992,20 @@ def gameLoop(gm, name, room_id):
                 lastFrame = None
             elif action.strip().lower() == 'p':
                 printPrevBoard(gm, state, cache, asyncInput.ask)
+                lastFrame = None
+            elif action.strip().lower() == 'e':
+                try:
+                    print(f"已匯出對局紀錄: {exportHistoryFile(hist)}")
+                except OSError as e:
+                    print(f"匯出失敗: {e}")
+                asyncInput.ask("按 Enter 繼續: ")
+                lastFrame = None
+            elif action.strip().lower() == 'v':
+                try:
+                    printReview(hist)
+                except ValueError as e:
+                    print(f"回顧失敗: {e}")
+                asyncInput.ask("按 Enter 繼續: ")
                 lastFrame = None
             elif action:
                 lastFrame = None
@@ -1035,16 +1086,29 @@ def npcAct(gm, state, npcName, level, rng=None):
 def soloLoop(gm, name, npcList, level, ask=readLine, pause=time.sleep):
     levelText = LEVEL_LABELS[level]
     cache = None
+    hist, histPrev = None, None
     while True:
         state = gm.get_state()
+        hist = history.historyObserve(hist, histPrev, state, "單人")
+        histPrev = copy.deepcopy(state)
         cache = prevCacheUpdate(cache, state)
         drawFrame(f"我是: {name} | 單人模式 NPC 難度: {levelText}\n" + gm.render_board(state) + statusHint(state, name))
         if state["status"] == "finished":
-            action = ask("\n輸入 'r' 重新開始，'p' 查看上一步版面，或輸入 'q' 離開: ").strip().lower()
+            action = ask("\n輸入 'r' 重新開始，'p' 查看上一步，'e' 匯出對局紀錄，'v' 對局回顧，或輸入 'q' 離開: ").strip().lower()
             if action == "r":
                 gm.reset_game()
             elif action == "p":
                 printPrevBoard(gm, state, cache, ask)
+            elif action == "e":
+                try:
+                    print(f"已匯出對局紀錄: {exportHistoryFile(hist)}")
+                except OSError as e:
+                    print(f"匯出失敗: {e}")
+            elif action == "v":
+                try:
+                    printReview(hist)
+                except ValueError as e:
+                    print(f"回顧失敗: {e}")
             elif action == "q":
                 return
             continue
@@ -1272,7 +1336,7 @@ class FlipTui:
         self.drawHeader(text)
         self.screen.refresh()
 
-    def drawGame(self, gm, state, name, roomLabel, cursorIndex, side, selectedKings, message, viewBoard=None):
+    def drawGame(self, gm, state, name, roomLabel, cursorIndex, side, selectedKings, message, viewBoard=None, footerText=None):
         height, width = self.screen.getmaxyx()
         self.screen.erase()
         board = viewBoard if viewBoard is not None else state["board"]
@@ -1335,10 +1399,12 @@ class FlipTui:
                 self.drawText(infoTop + i, infoLeft, line, attr)
         if message:
             self.drawText(height - 2, 2, message, self.colorAttr(3))
-        if viewBoard is not None:
+        if footerText:
+            footer = footerText
+        elif viewBoard is not None:
             footer = "p／Esc／q 返回目前版面"
         elif state["status"] == "finished":
-            footer = "r 重新開始，p 查看上一步，q 返回"
+            footer = "r 重新開始，p 查看上一步，e 匯出紀錄，v 對局回顧，q 返回"
         elif myTurn and state["status"] == "setup":
             footer = "方向鍵／hjkl，b 黑，w 白，空白切換，Enter 選定王牌，p 上一步，q 返回"
         elif myTurn:
@@ -1348,10 +1414,40 @@ class FlipTui:
         self.drawFooter(footer)
         self.screen.refresh()
 
+    def review(self, gm, hist, name):
+        try:
+            states, _ = history.replayHistory(hist)
+            lines = history.reviewLines(hist)
+        except ValueError as e:
+            self.message("對局回顧", f"回顧失敗：{e}")
+            return
+        index, message = 0, ""
+        while True:
+            state = states[index]
+            info = lines[index] if index < len(lines) else ""
+            self.drawGame(gm, state, name, f"對局回顧 第 {index}/{len(hist['moves'])} 手",
+                          5, 0, [], message or info, viewBoard=state["board"],
+                          footerText="←／→ 或 h／l 逐步回顧，e 匯出紀錄，q 返回")
+            key = self.readKey()
+            message = ""
+            direction = self.keyDirection(key)
+            if key in ("q", "Q") or self.isEscape(key):
+                return
+            if direction == "left" or key in ("h", "H"):
+                index = max(0, index - 1)
+            elif direction == "right" or key in ("l", "L") or self.isEnter(key):
+                index = min(len(hist["moves"]), index + 1)
+            elif isinstance(key, str) and key.lower() == "e":
+                try:
+                    message = f"已匯出對局紀錄: {exportHistoryFile(hist)}"
+                except OSError as e:
+                    message = f"匯出失敗: {e}"
+
     def gameLoop(self, gm, name, roomLabel, npcList=(), level="normal"):
         cursorIndex, side, selectedKings, message = 5, 0, [], ""
         state, failures, nextPoll, npcReadyAt, lastTurnKey = None, 0, 0, None, None
         cache, viewBoard = (None if npcList else loadPrevCache(prevCacheKey(gm.room_id))), None
+        hist, histPrev = None, None
 
         def togglePrev():
             nonlocal viewBoard, message
@@ -1382,6 +1478,8 @@ class FlipTui:
                     return
                 continue
 
+            hist = history.historyObserve(hist, histPrev, state, "單人" if npcList else "連線")
+            histPrev = copy.deepcopy(state)
             newCache = prevCacheUpdate(cache, state)
             if newCache != cache:
                 cache = newCache
@@ -1408,6 +1506,15 @@ class FlipTui:
                         viewBoard = None
                         continue
                     return
+                if viewBoard is None and isinstance(key, str) and key.lower() == "e":
+                    try:
+                        message = f"已匯出對局紀錄: {exportHistoryFile(hist)}"
+                    except OSError as e:
+                        message = f"匯出失敗: {e}"
+                    continue
+                if viewBoard is None and isinstance(key, str) and key.lower() == "v":
+                    self.review(gm, hist, name)
+                    continue
                 if viewBoard is None and isinstance(key, str) and key.lower() == "r":
                     try:
                         gm.reset_game()
@@ -1500,11 +1607,23 @@ class FlipTui:
         gm = GameManager(db)
         while True:
             choice = self.menu("雲端翻牌桌遊（連線版）",
-                               ["建立新房間（設定密語）", "加入房間（輸入密語）", "單人模式（對戰 NPC）", "離開"])
-            if choice is None or choice == 3:
+                               ["建立新房間（設定密語）", "加入房間（輸入密語）", "單人模式（對戰 NPC）",
+                                "匯入對局紀錄回顧", "離開"])
+            if choice is None or choice == 4:
                 return
             if choice == 2:
                 self.solo(name)
+                continue
+            if choice == 3:
+                path = self.textInput("匯入對局紀錄回顧", "紀錄檔案路徑 (.txt)：")
+                if path and path.strip():
+                    try:
+                        with open(path.strip(), encoding="utf-8") as f:
+                            hist = history.parseHistory(f.read())
+                    except (OSError, ValueError) as e:
+                        self.message("匯入對局紀錄回顧", f"匯入失敗：{e}")
+                    else:
+                        self.review(gm, hist, name)
                 continue
             secret = self.textInput("建立新房間" if choice == 0 else "加入房間", "房間密語：", secret=True)
             if secret is None or not secret.strip():
