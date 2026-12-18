@@ -1,50 +1,26 @@
-# HANDOFF：flipgame 規則平衡調整（方案 A 加決勝門檻分差 2 分）已實作
+# HANDOFF：flipgame CLI 0.6.1（Termux 載入 cryptography 失敗的修正）
 
 ## 專案
-- 4x4 翻牌桌遊，2 至 4 人。網頁版與 Tauri 2 App 共用單檔 `src/index.html`；CLI 版為 `flipgame/cli.py`；測試為 `test_game.py`。
-- 本機路徑 `~/gits/flipgame`，GitHub 儲存庫 `HaveLightII/flipgame`，授權 `GPL-3.0-or-later`。
-- 後端：Google 表單寫入（欄位 `key`、`value`、`token`），公開試算表讀取；房間資料以 AES-256-GCM 加密，網頁版與 CLI 版格式相同。
+- flipgame：4x4 翻牌桌遊，網頁版與 Tauri 2 App 共用 `src/index.html`，CLI 為 `flipgame/cli.py`，測試為 `test_game.py`（`python -m unittest -q test_game`，56 項）。遊戲規則見 `README.md`。
+- 版本線分開：CLI `0.6.1`（`pyproject.toml`），App `0.3.0`（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 等，本次未變動）。
+- 使用者本機路徑 `~/gits/flipgame`，分支 `main`，GitHub 儲存庫 `HaveLightII/flipgame`，環境為 Termux（Android，Python 3.14.10-3）。
 - 回覆語言：繁體中文（台灣用語），禁止表情符號；Git 變更優先交付 `.patch`。
 
-## 目前狀態
-- `0007-mobile-portrait-ui.patch`（手機直向版面）已在使用者本機以 `git am` 套用。
-- `0008-balance-rules.patch` 已產出（提交訊息「規則平衡：同分依王牌數與最後得分者判定、全場平手為和局、決勝門檻固定分差 2 分」），接在 0007 之後；使用者尚未套用，套用指令為 `git am 0008-balance-rules.patch`。
-- 在乾淨工作樹（0007 之上）以 `git am` 套用成功，`python3 -m unittest -q test_game` 49 項全數通過。
+## 問題與根因
+- 症狀：CLI 0.6.0 無論如何安裝，一律顯示「缺少 cryptography，請先執行: python -m pip install cryptography」。
+- 原因一：`RoomCipher.__init__` 以 `except ImportError` 吞掉所有匯入錯誤，把「載入失敗」誤報為「未安裝」。
+- 原因二（Termux）：`cryptography/hazmat/bindings/_rust.abi3.so` 載入時報 `dlopen failed: cannot locate symbol "PyLong_Type"`。PyPI 套件（uv tool 隔離環境，cryptography 51.0.1）與 Termux 官方 `python-cryptography 51.0.1-1` 皆發生。
+- 有效繞過：預先載入 libpython，例如 `LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -c "from cryptography.hazmat.primitives.ciphers.aead import AESGCM; print('ok')"` 印出 `ok`。
+- 推測：`_rust.abi3.so` 未連結 libpython（第三方資料 GitHub ccc-node PR #990 描述相同現象）；根本原因未確認。
 
-## 最終規則（已實作於 `src/index.html` 與 `flipgame/cli.py`）
-- 不變：4x4；人滿後隨機一人設置兩張王牌，其下一位先出牌；出牌後上下左右相鄰牌翻面（含王牌）；任一橫、直、斜線四張同面即整組移除，出牌者得 1 分（一手多條仍 1 分），被移除的王牌歸出牌者；`kings_taken_count >= 2` 且持王牌者 0 或 1 人則立即結束。
-- 決勝門檻：`kings_taken_count >= 2`、持王牌者恰 2 人，且分差 `>= 2`（常數 `DECIDE=2`，CLI 為 `DECIDE_DIFF = 2`）即結束，與房間人數無關；分差不足則淘汰沒有王牌者並繼續。
-- 同分判定（所有結算共用）：分數高者勝；同分比 `kings_held` 多者勝；再比 `last_score`（最後一次得分的全域手數，較晚者勝，從未得分為 -1）；仍相同則和局。
-- 和局表示：`winner` 為 `null`、`draw` 為 `true`，訊息「遊戲結束！和局。」；網頁橫幅與結算區顯示「和局」，CLI 提示「遊戲結束！和局」。
-- 棋盤全滿且未結束：在剩餘玩家中以同一判定結算，訊息前綴「棋盤已滿，」。
+## 已完成（皆已提交，使用者已套用前三份）
+- `dependencyExit(package, error)`：僅當 `ModuleNotFoundError` 且 `error.name == package` 才顯示「缺少」，並附 `sys.executable -m pip install`；其餘顯示例外型別與訊息、目前的 Python 與處置建議（Termux 為手動 `LD_PRELOAD` 指令）。`RoomCipher`、`SheetDB.__init__`、`discoverEntries` 皆改用。
+- `reexecWithLibpython(error)`：`sys.executable` 含 `com.termux`、`$PREFIX/lib/libpythonX.Y.so` 存在、環境變數 `FLIPGAME_PRELOADED` 未設定、且錯誤不是 cryptography 未安裝時，附加 `LD_PRELOAD` 並 `os.execve(sys.executable, [sys.executable, "-m", "flipgame", *sys.argv[1:]], env)`。`main()` 於 `parseArgs` 後先嘗試匯入 `cryptography.hazmat.primitives.ciphers.aead`，失敗則呼叫之。
+- 使用者實測：`pkg install python python-cryptography` 後以 `python -m pip install .` 安裝，執行 `flipgame` 可進入房間並看到對手；另回報 `uv tool` 安裝在 Termux 亦實測成功（所用指令未逐字確認，推定為 `uv tool install --reinstall .`）。
+- 本次補丁：`pyproject.toml` 版本 `0.6.1`；`README.md` 新增 CLI 下載列、Termux 安裝與疑難說明、已知限制，相容性敘述改為「CLI 0.6.0 以上」；本檔改寫。
 
-## 狀態欄位變更
-- 新增 `moves`（全域手數，每次有效出牌加 1）、`last_score`（各玩家最後得分手數，初值 -1）、`draw`（布林）。
-- `newState`、`joinState`、`resetState`（網頁）與 `init_game`、`join_game`、`reset_game`（CLI）皆已初始化；缺欄位的舊房間在 `joinState`、`scoreLines` 以 `s.last_score||{}` 補齊。
-
-## 本次對話發現與處理
-- `flipgame/cli.py` 原本沒有「棋盤全滿即結算」，與網頁版不一致（棋盤全滿時會無人可出牌而卡住）；已在 `play_turn` 補上，與網頁版相同。
-- 先前評估中「方案 C 門檻固定 3 分」於模擬器實為 `分差 > 3`（即 `>= 4`），已更正。
-
-## 版本與文件
-- 版本號：CLI `0.6.0`（`pyproject.toml`）；App `0.3.0`（`package.json`、`package-lock.json` 兩處、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 的 `name = "app"` 條目）。
-- `README.md`：第 4 條決勝門檻改為分差達 2 分；新增第 6 條同分判定；0.1.0 版相容性說明改為「無法與 App 0.3.0、CLI 0.6.0 連線對戰」，並註明 App 0.2.0、CLI 0.5.0 可進同房但結算規則不同。
-- 規則對話框 `#rules` 第 4、5 條同步改寫。
-- 新舊版同房：舊版（App 0.2.0、CLI 0.5.0）仍以舊規則判定，結果與新版不一致，需雙方升級。
-
-## 驗證
-- `python3 -m unittest -q test_game`：49 項通過（原 38 項加新增 `RuleBalanceTest` 11 項：同分順位、和局、分差 2 分結束與分差 1 分繼續、門檻與房間人數無關、`moves` 與 `last_score` 記錄、棋盤全滿結算、重設清除新欄位）。
-- Node 22 抽出網頁腳本（`const LINES=` 至 `const utf8=` 之間）的檢查腳本全數通過：同分順位、和局、分差 2 分結束、4 人局門檻、棋盤全滿結算、重設、舊房間缺欄位補齊。
-- Playwright Chromium（390x844）強制設為和局狀態：橫幅顯示「和局」，結算區顯示「和局」與「再來一局」，無 JS 錯誤。
-- 規則評估依據 `sim.py`（隨機與兩步貪婪機器人）：方案 A 加分差 `>= 2` 在貪婪機器人下，2 人座位勝率 39.6 / 40.8、和局 16.4%、平均 30.2 手；3 人 26.8 / 28.4 / 26.8、和局 15.3%；4 人 18.8 / 20.2 / 21.9 / 19.2、和局 16.6%（每種人數約 500 局，95% 信賴水準約 ±4 個百分點）。
-
-## 未確認
-- 尚未重新建置 `.dmg`、`.apk`、CLI 套件（`uv build`、`npm run tauri ... build`）；`README.md` 下載表與「已知限制」仍寫 0.1.0。
-- 未連線實際 Google 表單與試算表實測新欄位（`last_score`、`moves`、`draw`）的單一儲存格長度與跨裝置同步。
-- 未在 Android 實機、iOS Safari 實測手機版面與和局畫面；其餘四個主題（`dark`、`go`、`neon`、`paper`）的手機版面未檢視。
-- 真人對局下的和局比例與規則手感未知；模擬只用機器人。
-- 未發布 GitHub Release。
-
-## 檔案
-- `0008-balance-rules.patch`：本次規則變更（10 個檔案，187 行新增、28 行刪除）。
-- `sim.py`：規則模擬器，`python3 sim.py greedy 500 2,3,4 "A2 順位鏈+分差>=2"`。
+## 待辦與未確認
+- 發布 CLI 0.6.1 的 GitHub Release（不設為 latest）：使用者尚未執行任何發布指令，亦尚未套用 `0004-CLI-0.6.1-docs.patch`。遠端既有標籤與 Release 命名慣例未確認（沙箱複本無任何標籤）。
+- `README.pdf` 尚未重新產生。既有檔由 pandoc 經 xdvipdfmx（XeTeX）產生，內嵌標楷體（DFKai-SB）；原指令未確認。
+- `pyproject.toml` 的 `project.license` 為 TOML 表格，setuptools 警告 2027-02-18 後將不再支援建置；尚未修改。
+- Termux 套件更新後根因是否消失：未確認。

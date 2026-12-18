@@ -19,8 +19,9 @@
 | --- | --- | --- |
 | `flipgame_0.3.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.3.0_amd64.deb`，執行檔為 `flipgame-app` |
 | `flipgame-0.3.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
+| `flipgame-0.6.1-py3-none-any.whl` | 終端機 CLI（Python 3.8 以上） | `uv tool install ./flipgame-0.6.1-py3-none-any.whl`；Android 的 Termux 請見下方「CLI」一節 |
 
-0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。
 
 ## 遊戲規則
 
@@ -73,6 +74,27 @@ npm run tauri android build
 uv tool install --reinstall .
 ```
 
+#### Android（Termux）
+
+以下兩種方式皆已在 Termux 實測可用：
+
+```
+uv tool install --reinstall .
+```
+
+或使用 Termux 的套件與內建 Python：
+
+```
+pkg install python python-cryptography
+python -m pip install .
+```
+
+Termux 上載入 cryptography 時，可能出現 `dlopen failed: cannot locate symbol "PyLong_Type"`（Python 3.14、cryptography 51.0.1 實測；PyPI 預編譯套件與 Termux 套件皆會發生）。0.6.1 起，CLI 偵測到載入失敗且位於 Termux 時，會自動預先載入 `$PREFIX/lib/libpython3.x.so` 並重新執行，不需手動設定。若仍失敗，可手動指定（檔名依 Python 版本調整）：
+
+```
+LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" flipgame
+```
+
 ### 執行
 
 ```
@@ -107,6 +129,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作；即時讀取是否較快尚未量測。
 - 同時寫入時，以試算表中較後面的一列為準。
 - 預建的 `.deb` 與 `.apk` 為 0.3.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
+- Termux 上 cryptography 無法載入的根本原因尚未確認，目前以自動預載 libpython 繞過。
 
 ## 測試
 
