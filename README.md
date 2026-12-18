@@ -4,7 +4,7 @@
 
 ## About
 
-- 4x4 棋盤、2 至 4 人，支援單機熱座與連線對戰；CLI 另有離線的單人模式，可對戰 NPC。
+- 4x4 棋盤、2 至 4 人，支援單機 NPC、單機熱座與連線對戰；CLI 另有離線的單人模式，可對戰 NPC。
 - 三種使用方式：網頁版、Tauri 2 App（桌面與 Android）、Python 終端機 CLI。
 - 連線以 Google 表單寫入、公開試算表讀取，無需自架伺服器。
 - 網頁版與 CLI 的房間 key 格式不同，無法同房對戰。
@@ -21,7 +21,7 @@
 | `flipgame-0.3.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
 | `flipgame-0.7.1-py3-none-any.whl` | 終端機 CLI（Python 3.8 以上） | `uv tool install ./flipgame-0.7.1-py3-none-any.whl`；Android 的 Termux 請見下方「CLI」一節 |
 
-0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。
 
 ## 遊戲規則
 
@@ -36,17 +36,24 @@
 
 | 路徑 | 說明 |
 | --- | --- |
-| `src/index.html` | 網頁版與 Tauri 前端（單一檔案），含單機熱座與連線對戰、五種主題 |
+| `src/index.html` | 網頁版與 Tauri 前端（單一檔案），含單機 NPC／熱座與連線對戰、五種主題 |
 | `src-tauri/` | Tauri 2 專案設定（識別碼 `com.havelight.flipgame`） |
 | `android/MainActivity.kt` | Android 用的 MainActivity，`tauri android init` 後需覆蓋 |
 | `app-icon.svg` | App 圖示來源，由 `tauri icon` 產生各尺寸圖示 |
 | `flipgame/` | 終端機 CLI（Python）；`cli.py` 為主程式，`npc.py` 為單人模式的 NPC |
 | `test_game.py` | CLI 與 NPC 的單元測試 |
+| `test_npc.mjs` | 網頁版／App NPC 與 JS 規則一致性的 Node.js 測試 |
 | `packages/` | 歷來建置的 wheel 與 sdist |
 
 ## 網頁版與 App
 
-網頁版為單一檔案 `src/index.html`，可直接以瀏覽器開啟；單機熱座不需網路，連線對戰需能連到 `https://docs.google.com`。
+網頁版為單一檔案 `src/index.html`，可直接以瀏覽器開啟；單機模式不需網路，連線對戰需能連到 `https://docs.google.com`。
+
+### 單機模式（NPC）
+
+0.4.0 起，網頁版與 App 的單機模式每個座位都可選「玩家」或「NPC」，預設座位 1 為玩家、座位 2 為普通 NPC，其餘座位預設為 NPC；名稱可自訂，NPC 未填名稱時自動命名為 `NPC`、`NPC1` 等。全部座位設為玩家即為原來的熱座模式，全部設為 NPC 則可觀戰。NPC 只在本機模式運作，不會加入連線房間，狀態不連網、不寫檔；結束後按「再來一局」會保留各座位的玩家／NPC 與難度設定。
+
+2 人時每個 NPC 可選難度，策略與 CLI 相同：簡單為 35% 機率隨機落子、其餘用普通策略，普通為貪婪法，困難為 alpha-beta 搜尋深度 3，專家為深度 4。3 至 4 人時 NPC 一律使用普通策略，難度選擇停用。王牌擺位為隨機兩格、隨機兩面。NPC 每步先等待 0.4 至 0.8 秒，搜尋運算會分段讓出介面執行緒，選定落子後會先預覽約 0.32 秒再放下。
 
 ### 建置 Tauri App
 
@@ -158,10 +165,9 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 - 公開 CSV 可能有數分鐘延遲，輪詢間隔 2 秒不代表能即時看到對手的操作；即時讀取是否較快尚未量測。
 - 同時寫入時，以試算表中較後面的一列為準。
-- 預建的 `.deb` 與 `.apk` 為 0.3.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
+- 預建的 `.deb` 與 `.apk` 仍為 0.3.0 版 App，尚無 NPC；0.4.0 尚未建置與發布。CSP 下的連線讀寫與房間建立尚未實測。
 - Termux 上 cryptography 無法載入的根本原因尚未確認，目前以自動預載 libpython 繞過。
 - CLI 尚無 `--version` 參數。
-- 單人模式目前只有 CLI（0.7.1）；網頁版與 App（0.3.0）尚無 NPC。
 - 3 至 4 人局的 NPC 只用貪婪法；試過的搜尋法（alpha-beta、max^n）在自我對戰中沒有勝過貪婪法。
 - 簡單難度的 35% 隨機率是自行設定，未以真人測試調整。
 
@@ -169,6 +175,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 ```
 python -m unittest -v test_game
+node --test test_npc.mjs
 ```
 
 Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 82 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：

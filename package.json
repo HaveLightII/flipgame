@@ -1,10 +1,11 @@
 {
   "name": "flipgame",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node --test test_npc.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

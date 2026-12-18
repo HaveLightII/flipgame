@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const html = fs.readFileSync(new URL("./src/index.html", import.meta.url), "utf8");
+const start = html.indexOf("const LINES=");
+const end = html.indexOf("const utf8=");
+assert.ok(start >= 0 && end > start, "找不到 index.html 的規則與 NPC 區段");
+const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
+const context = vm.createContext({ DECIDE: decide, performance, setTimeout });
+const api = vm.runInContext(
+  html.slice(start, end) +
+    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings})",
+  context,
+);
+
+function rng32(seed) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function startGame(names, rng) {
+  const state = api.newState(names[0], names.length);
+  names.slice(1).forEach((name) => api.joinState(state, name));
+  const setup = Math.floor(rng() * names.length);
+  state.status = "setup";
+  state.setup_player_index = setup;
+  state.turn_index = setup;
+  api.placeKings(state, api.chooseKings(state, api.cur(state), rng));
+  return state;
+}
+
+function randomMove(state, rng) {
+  const empty = state.board.map((cell, idx) => (cell ? -1 : idx)).filter((idx) => idx >= 0);
+  return { idx: empty[Math.floor(rng() * empty.length)], side: Math.floor(rng() * 2) };
+}
+
+function assertLegalMove(state, move) {
+  assert.ok(Number.isInteger(move.idx) && move.idx >= 0 && move.idx < 16);
+  assert.ok(move.side === 0 || move.side === 1);
+  assert.equal(state.board[move.idx], null);
+}
+
+function playMatch(strategyA, strategyB, games, seedBase) {
+  const result = { a: 0, b: 0, draw: 0, unfinished: 0 };
+  for (let game = 0; game < games; game++) {
+    const rng = rng32(seedBase + game);
+    const state = startGame(game % 2 ? ["B", "A"] : ["A", "B"], rng);
+    for (let move = 0; move < 200 && state.status === "playing"; move++) {
+      const player = api.cur(state);
+      const strategy = player === "A" ? strategyA : strategyB;
+      const chosen = strategy === "rand" ? randomMove(state, rng) : api.chooseMove(state, player, strategy, rng);
+      api.playTurn(state, player, chosen.idx, chosen.side);
+    }
+    if (state.status !== "finished") result.unfinished++;
+    else if (state.draw) result.draw++;
+    else if (state.winner === "A") result.a++;
+    else result.b++;
+  }
+  return result;
+}
+
+test("chooseKings 回傳兩個不同格與合法面，並檢查回合", () => {
+  const state = api.newState("A", 2);
+  api.joinState(state, "B");
+  state.status = "setup";
+  state.setup_player_index = 0;
+  state.turn_index = 0;
+  const kings = api.chooseKings(state, "A", rng32(1));
+  assert.equal(kings.length, 2);
+  assert.notEqual(kings[0].idx, kings[1].idx);
+  kings.forEach((king) => {
+    assert.ok(king.idx >= 0 && king.idx < 16);
+    assert.ok(king.side === 0 || king.side === 1);
+  });
+  assert.throws(() => api.chooseKings(state, "B", rng32(1)), /現在不是 B 的 setup 回合/);
+  api.placeKings(state, kings);
+  assert.throws(() => api.chooseKings(state, api.cur(state), rng32(1)), /setup 回合/);
+});
+
+test("chooseMove 四種難度皆回傳合法落子且不改動狀態", () => {
+  const state = startGame(["A", "B"], rng32(7));
+  const before = JSON.stringify(state);
+  for (const level of ["easy", "normal", "hard", "expert"]) {
+    assertLegalMove(state, api.chooseMove(state, api.cur(state), level, rng32(11)));
+  }
+  assert.equal(JSON.stringify(state), before);
+  assert.throws(() => api.chooseMove(state, api.cur(state), "master", rng32(1)), /未知的難度/);
+  const other = state.players.find((player) => player !== api.cur(state));
+  assert.throws(() => api.chooseMove(state, other, "normal", rng32(1)), /playing 回合/);
+});
+
+test("easy 在隨機率命中時隨機落子", () => {
+  const state = startGame(["A", "B"], rng32(3));
+  const values = [0, 0];
+  const move = api.chooseMove(state, api.cur(state), "easy", () => values.shift());
+  const firstEmpty = state.board.findIndex((cell) => !cell);
+  assert.deepEqual({ ...move }, { idx: firstEmpty, side: 0 });
+});
+
+test("三至四人時難度一律視為普通", () => {
+  for (const names of [["A", "B", "C"], ["A", "B", "C", "D"]]) {
+    const state = startGame(names, rng32(13));
+    const player = api.cur(state);
+    const normal = api.chooseMove(state, player, "normal", rng32(17));
+    assert.deepEqual(api.chooseMove(state, player, "easy", rng32(17)), normal);
+    assert.deepEqual(api.chooseMove(state, player, "expert", rng32(17)), normal);
+  }
+});
+
+test("chooseMoveAsync 與同步版同結果，且運算中讓出事件迴圈", async () => {
+  const rng = rng32(1);
+  const state = api.newState("A", 2);
+  api.joinState(state, "B");
+  state.status = "setup";
+  state.setup_player_index = 0;
+  state.turn_index = 0;
+  api.placeKings(state, api.chooseKings(state, "A", rng));
+  const player = api.cur(state);
+  const expected = api.chooseMove(state, player, "expert", rng32(99));
+  let timerFired = false;
+  setTimeout(() => {
+    timerFired = true;
+  }, 0);
+  const actual = await api.chooseMoveAsync(state, player, "expert", rng32(99));
+  assert.deepEqual(actual, expected);
+  assert.equal(timerFired, true);
+});
+
+test("Sim 與 index.html 規則在隨機對局中逐步一致", (t) => {
+  const counts = { finished: 0, draw: 0, eliminated: 0, full: 0, unfinished: 0 };
+  for (const playerCount of [2, 3, 4]) {
+    for (let game = 0; game < 40; game++) {
+      const rng = rng32(10000 * playerCount + game);
+      const names = Array.from({ length: playerCount }, (_, i) => "P" + i);
+      const state = startGame(names, rng);
+      const sim = api.Sim.fromState(state);
+      let sawElimination = false;
+      for (let move = 0; move < 300 && state.status === "playing"; move++) {
+        const player = api.cur(state);
+        const chosen = rng() < 0.7 ? api.chooseMove(state, player, "normal", rng) : randomMove(state, rng);
+        const beforeCount = state.players.length;
+        api.playTurn(state, player, chosen.idx, chosen.side);
+        sim.play(names.indexOf(player), chosen.idx, chosen.side);
+        if (state.players.length < beforeCount) sawElimination = true;
+        assert.deepEqual([...sim.b], Array.from(state.board, (cell) => (cell ? cell.side : -1)));
+        assert.deepEqual([...sim.k], Array.from(state.board, (cell) => !!(cell && cell.king)));
+        assert.deepEqual([...sim.sc], names.map((name) => state.scores[name] || 0));
+        assert.deepEqual([...sim.kh], names.map((name) => state.kings_held[name] || 0));
+        assert.deepEqual([...sim.last], names.map((name) => state.last_score[name] ?? -1));
+        assert.deepEqual([...sim.players].map((seat) => names[seat]), Array.from(state.players));
+        assert.equal(sim.kt, state.kings_taken_count);
+        assert.equal(sim.moves, state.moves);
+        assert.equal(sim.over, state.status === "finished");
+        if (state.status === "playing") assert.equal(names[sim.current()], api.cur(state));
+        else assert.equal(sim.winner === null ? null : names[sim.winner], state.draw ? null : state.winner);
+      }
+      if (state.status === "finished") {
+        counts.finished++;
+        if (state.draw) counts.draw++;
+        if (state.msg.startsWith("棋盤已滿")) counts.full++;
+      } else counts.unfinished++;
+      if (sawElimination) counts.eliminated++;
+    }
+  }
+  t.diagnostic(JSON.stringify(counts));
+  assert.ok(counts.finished >= 110, JSON.stringify(counts));
+  assert.ok(counts.eliminated > 0, JSON.stringify(counts));
+  assert.ok(counts.full > 0, JSON.stringify(counts));
+});
+
+test("NPC 強度：普通勝隨機、困難與專家勝普通", (t) => {
+  const normalVsRandom = playMatch("normal", "rand", 30, 2000);
+  const hardVsNormal = playMatch("hard", "normal", 20, 4000);
+  const expertVsNormal = playMatch("expert", "normal", 10, 5000);
+  t.diagnostic(JSON.stringify({ normalVsRandom, hardVsNormal, expertVsNormal }));
+  assert.ok(normalVsRandom.a >= 25, JSON.stringify(normalVsRandom));
+  assert.ok(hardVsNormal.a > hardVsNormal.b, JSON.stringify(hardVsNormal));
+  assert.ok(expertVsNormal.a > expertVsNormal.b, JSON.stringify(expertVsNormal));
+});
+
+test("本機大廳每個座位都有類型與難度，預設座位2為 NPC", () => {
+  assert.equal((html.match(/class="seat"/g) || []).length, 4);
+  assert.equal((html.match(/class="lt"/g) || []).length, 4);
+  assert.equal((html.match(/class="ll"/g) || []).length, 4);
+  assert.match(html, /aria-label="座位2類型"><option value="human">玩家<\/option><option value="npc" selected>NPC<\/option>/);
+  assert.match(html, /400\+Math\.random\(\)\*400/);
+});
+
+test("App 版號一致為 0.4.0", () => {
+  const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.4.0");
+  const lock = JSON.parse(read("./package-lock.json"));
+  assert.equal(lock.version, "0.4.0");
+  assert.equal(lock.packages[""].version, "0.4.0");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.4.0");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.4\.0"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.4\.0"/);
+});
