@@ -324,6 +324,13 @@ class DependencyExitTest(unittest.TestCase):
         self.assertIn("_cffi_backend", message)
         self.assertNotIn("缺少", message)
 
+    def testTermuxShowsSystemPackageAdvice(self):
+        error = ImportError('dlopen failed: cannot locate symbol "PyLong_Type"')
+        with mock.patch.object(main.sys, "executable", "/data/data/com.termux/files/usr/bin/python"):
+            message = str(main.dependencyExit("cryptography", error))
+        self.assertIn("pkg install python-cryptography", message)
+        self.assertIn("PyLong_Type", message)
+
     def testRoomCipherReportsRealCause(self):
         real = __import__
         def fakeImport(name, *args, **kwargs):

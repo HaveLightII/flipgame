@@ -38,10 +38,16 @@ def dependencyExit(package, error):
     install = f"{sys.executable} -m pip install {package}"
     if isinstance(error, ModuleNotFoundError) and error.name == package:
         return SystemExit(f"缺少 {package}，請先執行: {install}")
+    if "com.termux" in sys.executable:
+        advice = (
+            f"Termux 的 Python 常與 PyPI 預編譯套件不相容，請改用 Termux 提供的版本: pkg install python-{package}\n"
+            "uv tool、pipx 的隔離環境看不到系統套件，請改用 Termux 內建 Python 執行 python -m pip install ."
+        )
+    else:
+        advice = f"可嘗試重新安裝: {install} --upgrade --force-reinstall"
     return SystemExit(
         f"{package} 已安裝但無法載入（{type(error).__name__}: {error}）\n"
-        f"目前使用的 Python: {sys.executable}\n"
-        f"可嘗試重新安裝: {install} --upgrade --force-reinstall"
+        f"目前使用的 Python: {sys.executable}\n{advice}"
     )
 
 
