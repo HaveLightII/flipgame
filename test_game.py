@@ -895,11 +895,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.4.0")
+        self.assertEqual(main.__version__, "0.4.1")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.4.0")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.4.1")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)

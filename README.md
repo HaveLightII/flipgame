@@ -17,11 +17,11 @@
 
 | 檔案 | 平台 | 備註 |
 | --- | --- | --- |
-| `flipgame_0.4.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.4.0_amd64.deb`，執行檔為 `flipgame-app` |
-| `flipgame-0.4.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
-| `flipgame-0.4.0-py3-none-any.whl` | 終端機 TUI（Python 3.8 以上） | `uv tool install --force ./flipgame-0.4.0-py3-none-any.whl`；Android 的 Termux 請見下方「終端機 TUI 版」一節 |
+| `flipgame_0.4.1_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.4.1_amd64.deb`，執行檔為 `flipgame-app` |
+| `flipgame-0.4.1-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
+| `flipgame-0.4.1-py3-none-any.whl` | 終端機 TUI（Python 3.8 以上） | `uv tool install --force ./flipgame-0.4.1-py3-none-any.whl`；Android 的 Termux 請見下方「終端機 TUI 版」一節 |
 
-0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。0.4.0 起，App 與終端機 TUI 版（前身為 CLI 0.7.1）統一版號並合併發行，不再分開發行；TUI 版版號由 0.7.1 降至 0.4.0，已安裝舊版者需強制重新安裝。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。0.4.0 起，App 與終端機 TUI 版（前身為 CLI 0.7.1）統一版號並合併發行，不再分開發行；TUI 版版號由 0.7.1 降至 0.4.0，已安裝舊版者需強制重新安裝。0.4.1 新增查看上一步版面（本地快取，不新增房間狀態）、App 鍵盤操作（方向鍵移動、空白鍵換面、Enter 放置）與重複點擊預放牌確認／取消切換，房間格式未變，可與 0.4.0 連線對戰。
 
 ## 遊戲規則
 

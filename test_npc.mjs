@@ -193,15 +193,15 @@ test("本機大廳每個座位都有類型與難度，預設座位2為 NPC", () 
   assert.match(html, /400\+Math\.random\(\)\*400/);
 });
 
-test("App 版號一致為 0.4.0", () => {
+test("App 版號一致為 0.4.1", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.4.0");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.4.1");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.4.0");
-  assert.equal(lock.packages[""].version, "0.4.0");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.4.0");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.4\.0"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.4\.0"/);
+  assert.equal(lock.version, "0.4.1");
+  assert.equal(lock.packages[""].version, "0.4.1");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.4.1");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.4\.1"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.4\.1"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
