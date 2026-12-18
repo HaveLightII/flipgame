@@ -84,6 +84,34 @@ test("chooseKings 回傳兩個不同格與合法面，並檢查回合", () => {
   assert.throws(() => api.chooseKings(state, api.cur(state), rng32(1)), /setup 回合/);
 });
 
+test("chooseKings 避開同線同面王牌，專家能一線奪雙王", () => {
+  const lines = [
+    ...[0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => r * 4 + c)),
+    ...[0, 1, 2, 3].map((c) => [0, 1, 2, 3].map((r) => r * 4 + c)),
+    [0, 5, 10, 15],
+    [3, 6, 9, 12],
+  ];
+  for (let seed = 0; seed < 100; seed++) {
+    const state = api.newState("A", 2);
+    api.joinState(state, "B");
+    state.status = "setup";
+    state.setup_player_index = 0;
+    state.turn_index = 0;
+    const kings = api.chooseKings(state, "A", rng32(seed));
+    for (const line of lines) {
+      assert.ok(!(line.includes(kings[0].idx) && line.includes(kings[1].idx) && kings[0].side === kings[1].side));
+    }
+  }
+  const state = api.newState("A", 2);
+  api.joinState(state, "B");
+  state.status = "playing";
+  state.turn_index = 1;
+  state.moves = 8;
+  const sides = [0, 1, 1, 1, null, null, 1, 1, 1, 1, 1, 0, null, 1, null, null];
+  state.board = sides.map((side, idx) => (side === null ? null : { side, king: idx === 8 || idx === 10 }));
+  assert.equal(api.chooseMove(state, "B", "expert", rng32(1)).idx, 15);
+});
+
 test("chooseMove 四種難度皆回傳合法落子且不改動狀態", () => {
   const state = startGame(["A", "B"], rng32(7));
   const before = JSON.stringify(state);

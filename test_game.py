@@ -844,8 +844,18 @@ class NpcChoiceTest(unittest.TestCase):
             kings = npc.chooseKings(state, setupName, random.Random(seed))
             self.assertEqual(len(kings), 2)
             self.assertNotEqual(kings[0]["idx"], kings[1]["idx"])
+            for line in npc.LINES:
+                self.assertFalse(
+                    kings[0]["idx"] in line and kings[1]["idx"] in line and kings[0]["side"] == kings[1]["side"]
+                )
             texts = [f"{main.index_to_coords(k['idx'])} {k['side']}" for k in kings]
             self.assertTrue(gm.place_king_setup(copy.deepcopy(state), setupName, texts)[0])
+
+    def testExpertTakesBothKingsOnKingLine(self):
+        sides = [0, 1, 1, 1, None, None, 1, 1, 1, 1, 1, 0, None, 1, None, None]
+        board = {i: (side, i in (8, 10)) for i, side in enumerate(sides) if side is not None}
+        state = playingState(board)
+        self.assertEqual(npc.chooseMove(state, "A", "expert", random.Random(1))["idx"], 15)
 
     def testChooseKingsRejectsPlayingState(self):
         with self.assertRaises(ValueError):

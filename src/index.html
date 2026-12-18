@@ -300,7 +300,7 @@ function prevCacheUpdate(cache,s){
   return{prev,last:board,moves,status:s.status};
 }
 
-const NPC_LEVELS=["easy","normal","hard","expert"],NPC_DEPTH={hard:3,expert:4},EASY_RANDOM_RATE=.35;
+const NPC_LEVELS=["easy","normal","hard","expert"],NPC_DEPTH={hard:4,expert:5},EASY_RANDOM_RATE=.35;
 const NEIGHBORS=Array.from({length:16},(_,i)=>[i>3?i-4:-1,i<12?i+4:-1,i%4?i-1:-1,i%4<3?i+1:-1].filter(j=>j>=0));
 const nowMs=()=>globalThis.performance?.now?performance.now():Date.now();
 function completedCells(board){
@@ -373,7 +373,35 @@ const terminalValue=(sim,me)=>sim.winner===me?1000:sim.winner===null?0:-1000;
 function evaluateSim(sim,me){
   let best=-1;
   for(let q=0;q<sim.n;q++)if(q!==me&&(best<0||sim.sc[q]>sim.sc[best]||(sim.sc[q]===sim.sc[best]&&sim.kh[q]>sim.kh[best])))best=q;
-  return 10*(sim.sc[me]-sim.sc[best])+6*(sim.kh[me]-sim.kh[best]);
+  let value=10*(sim.sc[me]-sim.sc[best])+6*(sim.kh[me]-sim.kh[best]);
+  const sign=sim.current()===me?1:-1;
+  for(const line of LINES){
+    let kings=0,black=0,white=0;
+    for(const i of line){
+      if(sim.k[i])kings++;
+      if(sim.b[i]===0)black++;else if(sim.b[i]===1)white++;
+    }
+    if(!kings)continue;
+    for(const[same,opp]of[[black,white],[white,black]]){
+      const empty=4-same-opp;
+      if(same===3&&opp===1)value+=sign*(6+4*kings);
+      else if(same===3&&empty===1)value+=sign*(4+3*kings);
+      else if(same===2&&opp===1&&empty===1)value+=sign*(2+2*kings);
+      else if(same===2&&empty===2)value+=sign*(1+kings);
+    }
+  }
+  return value;
+}
+function orderedMoves(sim){
+  const scored=[];
+  for(let idx=0;idx<16;idx++){
+    if(sim.b[idx]>=0)continue;
+    let kingFlips=0,occupied=0;
+    for(const j of NEIGHBORS[idx]){if(sim.k[j])kingFlips++;if(sim.b[j]>=0)occupied++}
+    const base=kingFlips*4+occupied;
+    scored.push([base,idx,0],[base,idx,1]);
+  }
+  return scored.sort((a,b)=>b[0]-a[0]).map(([,idx,side])=>[idx,side]);
 }
 function* greedyMove(sim,me,rng,clock){
   let best=null,bestValue=-1e9;
@@ -398,7 +426,7 @@ function* alphaBeta(sim,me,depth,alpha,beta,clock){
   if((++clock.nodes&255)===0&&nowMs()-clock.last>=6){yield;clock.last=nowMs()}
   const curPlayer=sim.current(),maximizing=curPlayer===me;
   let value=maximizing?-1e9:1e9;
-  for(const[idx,side]of emptyMoves(sim)){
+  for(const[idx,side]of orderedMoves(sim)){
     const c=sim.clone();c.play(curPlayer,idx,side);
     const v=yield*alphaBeta(c,me,depth-1,alpha,beta,clock);
     if(maximizing){value=Math.max(value,v);alpha=Math.max(alpha,value)}
@@ -431,7 +459,7 @@ function* chooseMoveGen(state,me,level,rng){
   if(sim.n>2||level==="normal")move=yield*greedyMove(sim,seat,rng,clock);
   else if(level==="easy"&&rng()<EASY_RANDOM_RATE){const moves=emptyMoves(sim);move=moves[Math.floor(rng()*moves.length)]}
   else if(level==="easy")move=yield*greedyMove(sim,seat,rng,clock);
-  else move=yield*searchMove(sim,seat,NPC_DEPTH[level],rng,clock);
+  else move=yield*searchMove(sim,seat,emptyMoves(sim).length>20?NPC_DEPTH[level]-1:NPC_DEPTH[level],rng,clock);
   return{idx:move[0],side:move[1]};
 }
 function chooseMove(state,me,level="normal",rng=Math.random){
@@ -444,11 +472,23 @@ async function chooseMoveAsync(state,me,level="normal",rng=Math.random){
   while(!(r=gen.next()).done)await new Promise(resolve=>setTimeout(resolve,0));
   return r.value;
 }
+function kingPlacementScore(a,b){
+  let score=0;
+  const linesThrough=idx=>LINES.filter(line=>line.includes(idx)).length;
+  score-=(linesThrough(a.idx)+linesThrough(b.idx))*2;
+  score+=(Math.abs((a.idx>>2)-(b.idx>>2))+Math.abs((a.idx&3)-(b.idx&3)))*3;
+  for(const line of LINES)if(line.includes(a.idx)&&line.includes(b.idx))score-=a.side===b.side?36:12;
+  return score;
+}
 function chooseKings(state,me,rng=Math.random){
   requireTurn(state,me,"setup");
-  const cells=Array.from({length:16},(_,i)=>i);
-  for(let i=cells.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[cells[i],cells[j]]=[cells[j],cells[i]]}
-  return cells.slice(0,2).map(idx=>({idx,side:Math.floor(rng()*2)}));
+  let best=null,bestScore=-1e9;
+  for(let i=0;i<16;i++)for(let j=i+1;j<16;j++)for(const si of[0,1])for(const sj of[0,1]){
+    const kings=[{idx:i,side:si},{idx:j,side:sj}];
+    const score=kingPlacementScore(kings[0],kings[1])+rng()*16;
+    if(score>bestScore){bestScore=score;best=kings}
+  }
+  return best;
 }
 
 const utf8=new TextEncoder();

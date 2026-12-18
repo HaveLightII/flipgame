@@ -5,7 +5,7 @@
 import random
 
 LEVELS = ("easy", "normal", "hard", "expert")
-SEARCH_DEPTH = {"hard": 3, "expert": 4}
+SEARCH_DEPTH = {"hard": 4, "expert": 5}
 EASY_RANDOM_RATE = 0.35
 
 GRID_CELLS = 16
@@ -174,7 +174,44 @@ def terminalValue(sim, me):
 
 def evaluate(sim, me):
     best = max((q for q in range(sim.n) if q != me), key=lambda q: (sim.sc[q], sim.kh[q]))
-    return SCORE_WEIGHT * (sim.sc[me] - sim.sc[best]) + KING_WEIGHT * (sim.kh[me] - sim.kh[best])
+    value = SCORE_WEIGHT * (sim.sc[me] - sim.sc[best]) + KING_WEIGHT * (sim.kh[me] - sim.kh[best])
+    sign = 1 if sim.current() == me else -1
+    for line in LINES:
+        kings = black = white = 0
+        for i in line:
+            if sim.k[i]:
+                kings += 1
+            if sim.b[i] == 0:
+                black += 1
+            elif sim.b[i] == 1:
+                white += 1
+        if not kings:
+            continue
+        for same, opp in ((black, white), (white, black)):
+            empty = 4 - same - opp
+            if same == 3 and opp == 1:
+                value += sign * (6 + 4 * kings)
+            elif same == 3 and empty == 1:
+                value += sign * (4 + 3 * kings)
+            elif same == 2 and opp == 1 and empty == 1:
+                value += sign * (2 + 2 * kings)
+            elif same == 2 and empty == 2:
+                value += sign * (1 + kings)
+    return value
+
+
+def orderedMoves(sim):
+    scored = []
+    for idx in range(GRID_CELLS):
+        if sim.b[idx] >= 0:
+            continue
+        kingFlips = sum(1 for j in NEIGHBORS[idx] if sim.k[j])
+        occupied = sum(1 for j in NEIGHBORS[idx] if sim.b[j] >= 0)
+        base = kingFlips * 4 + occupied
+        scored.append((base, idx, 0))
+        scored.append((base, idx, 1))
+    scored.sort(key=lambda item: -item[0])
+    return [(idx, side) for _, idx, side in scored]
 
 
 def greedyMove(sim, me, rng):
@@ -203,7 +240,7 @@ def alphaBeta(sim, me, depth, alpha, beta):
     cur = sim.current()
     maximizing = cur == me
     value = -1e9 if maximizing else 1e9
-    for idx, side in emptyMoves(sim):
+    for idx, side in orderedMoves(sim):
         c = sim.clone()
         c.play(cur, idx, side)
         v = alphaBeta(c, me, depth - 1, alpha, beta)
@@ -257,14 +294,35 @@ def chooseMove(state, me, level="normal", rng=None):
     if level == "easy" and rng.random() < EASY_RANDOM_RATE:
         idx, side = randomMove(sim, rng)
     elif level in SEARCH_DEPTH:
-        idx, side = searchMove(sim, seat, SEARCH_DEPTH[level], rng)
+        depth = SEARCH_DEPTH[level] - (1 if len(emptyMoves(sim)) > 20 else 0)
+        idx, side = searchMove(sim, seat, depth, rng)
     else:
         idx, side = greedyMove(sim, seat, rng)
     return {"idx": idx, "side": side}
 
 
+def kingPlacementScore(a, b):
+    score = 0
+    linesThrough = lambda idx: sum(1 for line in LINES if idx in line)
+    score -= (linesThrough(a["idx"]) + linesThrough(b["idx"])) * 2
+    score += (abs(a["idx"] // 4 - b["idx"] // 4) + abs(a["idx"] % 4 - b["idx"] % 4)) * 3
+    for line in LINES:
+        if a["idx"] in line and b["idx"] in line:
+            score -= 36 if a["side"] == b["side"] else 12
+    return score
+
+
 def chooseKings(state, me, rng=None):
-    """回傳兩個 {"idx", "side"}：隨機兩格、隨機兩面。"""
+    """回傳兩個 {"idx", "side"}：避開同線同面王牌等易被一線奪走的擺法，帶少量隨機。"""
     requireTurn(state, me, "setup")
     rng = rng or random.Random()
-    return [{"idx": i, "side": rng.randrange(2)} for i in rng.sample(range(GRID_CELLS), 2)]
+    best, bestScore = None, -1e9
+    for i in range(GRID_CELLS):
+        for j in range(i + 1, GRID_CELLS):
+            for si in (0, 1):
+                for sj in (0, 1):
+                    kings = [{"idx": i, "side": si}, {"idx": j, "side": sj}]
+                    score = kingPlacementScore(kings[0], kings[1]) + rng.random() * 16
+                    if score > bestScore:
+                        best, bestScore = kings, score
+    return best
