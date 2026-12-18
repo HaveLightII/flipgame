@@ -1,11 +1,11 @@
-# HANDOFF：flipgame（App 0.4.0 單機模式 NPC 已實作並通過 JS 測試，尚未建置發布；CLI 0.7.1 NPC 已實作，發布狀態未確認）
+# HANDOFF：flipgame（App 0.4.0 單機模式 NPC 已建置並以 `app-v0.4.0` 發布；CLI 0.7.1 已以 `cli-v0.7.1` 發布）
 
 ## 專案
 - flipgame：4x4 翻牌桌遊。網頁版與 Tauri 2 App 共用 `src/index.html`（JS 規則與 JS NPC），CLI 為 `flipgame/cli.py`（Python 規則），CLI NPC 為 `flipgame/npc.py`。JS 與 Python 兩套規則各自實作，沒有共用程式碼；JS NPC 移植自 `npc.py`。
 - 版本：CLI `0.7.1`（`pyproject.toml`），App `0.4.0`（`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 的 `app` 套件）。
 - 測試：Python `test_game.py` 82 項；JS `test_npc.mjs` 9 項（`node --test test_npc.mjs` 或 `npm test`）。
-- 使用者路徑 `~/gits/flipgame`，分支 `main`，儲存庫 `HaveLightII/flipgame`，環境 Termux（Android，Python 3.14）。
-- 慣例：繁體中文（台灣用語）、禁止表情符號；Git 變更以 `.patch` 交付（`git am`）；函數與變數 camelCase；先 CLI 後 App，各自升一個次版本（x.y.z -> x.y+1.z）。
+- 使用者路徑 `~/gits/flipgame`（裝置 `havelight-ubuntu-main`），分支 `main`，儲存庫 `HaveLightII/flipgame`；先前亦在 Termux（Android，Python 3.14）作業。
+- 慣例：繁體中文（台灣用語）、禁止表情符號；Git 變更以 `.patch` 交付（`git am`），本次 README 與 HANDOFF 更新依使用者指示直接 commit、push；函數與變數 camelCase；先 CLI 後 App，各自升一個次版本（x.y.z -> x.y+1.z）。
 
 ## 遊戲規則（以程式為準）
 - 王牌：由設置者放兩張（位置與黑白面自選）；設置者的下一位先手。
@@ -14,11 +14,10 @@
 - 終局（JS `checkEnd`／Python `check_end_condition`）：兩張王牌皆被取走後，持王牌者為存活者。存活者 ≤ 1 人即結束；恰 2 人且分差 ≥ `DECIDE`／`DECIDE_DIFF`（= 2）即結束，否則淘汰未持王牌者並繼續。棋盤全滿則結算。
 - 勝負排序（JS `finalize`／Python `finalize_game`）：(分數, 持王牌數, 最後得分手數) 由大到小，前兩名完全相同則和局。
 
-## 本次完成：App 0.4.0 單機模式 NPC（兩個 patch，尚未套用到使用者的儲存庫）
-- 基準 commit：`63f591a`（文件：HANDOFF 記錄 CLI 0.7.1 單人模式 NPC 的實作、驗證與待辦）。沙箱實作 commit：`64f1d13`；以 `git am` 套用後 commit hash 會不同。
-- `0009-App-0.4.0-NPC.patch`：`src/index.html`、`test_npc.mjs`（新增）、`README.md`、`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`。
-- `0010-HANDOFF-App-0.4.0-NPC.patch`：本檔。
-- 套用：`git am 0009-*.patch 0010-*.patch`。上傳的壓縮檔原本缺少 `src-tauri/`，沙箱已由基準 commit 還原該目錄後才改版號；patch 不含 `src-tauri/` 的刪除或還原，只含版號變更。使用者實際儲存庫是否有該目錄：未確認。
+## 本次完成：App 0.4.0 單機模式 NPC（已套用、建置並發布）
+- 實作 commit：`bc0b9cd`（App 0.4.0：單機模式 NPC（每座位玩家／NPC），四種難度）；文件 commit：`f168f59`（文件：HANDOFF 記錄 App 0.4.0 單機模式 NPC 的實作、驗證與待辦）。`src-tauri/` 在使用者儲存庫中存在且完整。
+- 2026-12-18 在 `havelight-ubuntu-main` 建置並發布 GitHub Release「App 0.4.0」，標籤 `app-v0.4.0`，網址 https://github.com/HaveLightII/flipgame/releases/tag/app-v0.4.0 。建置與發布細節見下方「驗證結果」。
+- Release 說明存於 `release/notes-app.md`；`release/` 由 `.gitignore` 忽略，未納入版本控制。
 - 連線房間格式未改：NPC 設定只存在本機 `app.npcs`（`Map`，名稱 -> 難度），不寫入遊戲狀態、不連網、不寫檔；進入連線模式時清空。README 已註明 App 0.4.0 可與 App 0.3.0 連線對戰；實際跨版本連線未實測。
 
 ### JS NPC 介面（`src/index.html`，純函式，讀取現有狀態物件）
@@ -62,7 +61,8 @@
 - 介面流程以 DOM stub 腳本驗證（沙箱 `/tmp/ui_harness.mjs`，不在版本庫內）：預設 2 人開始、NPC 設置王牌、玩家落子後 NPC 回應、4 人時難度停用且自動命名 `NPC`／`NPC1`／`NPC2`、全 NPC 觀戰可推進、回首頁取消。未以真實瀏覽器驗證版面與觸控。
 - Python 測試：`python3 -m unittest test_game < /dev/null` 共 82 項，70 項通過、12 項 `SheetDbTest` 因沙箱未安裝 `cryptography` 而錯誤（與本次改動無關，Python 程式未修改）；`LogicTest`、`NpcRulesTest`、`NpcChoiceTest`、`SoloModeTest` 合計 32 項全過。
 - 其他檢查：擷取 `src/index.html` 的 `<script>` 以 `node --check` 通過；`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 以 `python3 -m json.tool` 解析通過；`git diff --check` 通過。
-- 未驗證：Tauri 桌面／Android 建置（沙箱無 Rust 工具鏈，`node_modules/` 不存在，未執行 `npm ci`）、真機 WebView、真實瀏覽器版面、App 0.4.0 與 0.3.0 實際連線、CSP 下連線讀寫。
+- 建置與發布驗證（2026-12-18，`havelight-ubuntu-main`）：`npm test` 9 項全過；`npm run tauri build -- --bundles deb --ci` 產出 `flipgame_0.4.0_amd64.deb`（3,057,620 bytes，SHA-256 `39d29d14dbfb88a0dc450bae901d30a6fc0c677b18a034a6b838537028be0b1f`，`dpkg-deb` 確認 Package `flipgame`、Version `0.4.0`、Architecture `amd64`）；`npm run tauri -- android build --apk --split-per-abi --target aarch64 --ci`（`ANDROID_HOME=~/Android/Sdk`、NDK `27.2.12479018`）產出未簽章 APK，以 `~/bin/uber-apk-signer-1.3.0.jar` 以公用除錯金鑰簽章為 `flipgame-0.4.0-arm64-v8a-debugSigned.apk`（11,270,734 bytes，SHA-256 `bbab59b3f85de8ed4a53ad0e6f0edeafea126ae3533ff2ae22ab758ff83e1613`，zipalign 與 v2、v3 簽章驗證通過，`aapt` 確認 `versionName` 為 `0.4.0`）。兩檔已上傳至 `app-v0.4.0` Release，GitHub 資產 digest 與本機 SHA-256 一致。未簽章 APK 另存於 `release/flipgame-0.4.0-arm64-v8a.apk`，`.idsig` 於 `release/signed/`。
+- 未驗證：`.deb` 實際安裝啟動、`.apk` 真機安裝與 WebView、真實瀏覽器版面與觸控、App 0.4.0 與 0.3.0 實際連線、CSP 下連線讀寫。
 
 ## 先前完成：CLI 0.7.1 單人模式 NPC
 - `flipgame/npc.py`：`chooseMove(state, me, level="normal", rng=None)`、`chooseKings(state, me, rng=None)`、`Sim`；難度與演算法同上，三人以上一律貪婪。
@@ -70,9 +70,8 @@
 - 先前驗證（沙箱 Python 3.13.18）：`test_game.py` 82 項全過；`Sim` 與 `GameManager` 差異測試 2、3、4 人各 60 局逐步比對通過；自我對戰與耗時數字見 `README.md` 的 CLI 單人模式一節。
 
 ## 尚未完成
-- 套用本次兩個 patch 至使用者儲存庫，並在真實瀏覽器與手機上檢查大廳座位列版面、NPC 預覽與觸控操作。
-- 建置與發布 App 0.4.0：`npm ci`、`npm run tauri build`、Android 建置（`tauri android init` 後覆蓋 `android/MainActivity.kt`、`tauri icon app-icon.svg`、`tauri android build`）、產生 `.deb`／`.apk`、GitHub Release；標籤命名未確認。`README.md` 下載表仍為 App 0.3.0 預建檔，已註明 0.4.0 尚未建置發布。`README.pdf` 未重新產生。
-- 發布 CLI 0.7.1：建 wheel（`dist/` 仍為 0.6.1）、標籤 `cli-v0.7.1`、GitHub Release；是否已發布未確認（`README.md` 下載表已列 `flipgame-0.7.1-py3-none-any.whl`）。
+- 在真實瀏覽器與手機上檢查大廳座位列版面、NPC 預覽與觸控操作；實際安裝 0.4.0 的 `.deb` 與 `.apk` 並啟動確認。
+- `README.pdf` 未依更新後的 `README.md` 重新產生。
 - 搜尋法在三至四人局沒有勝過貪婪（先前模擬：paranoid alpha-beta 三人深度 3 為 7/60 勝，深度 4 為 4/30；四人深度 2 為 13/60；max^n 三人深度 2 為 8/30、深度 3 為 0/12；隨機期望三人約 33%、四人 25%）。原因未驗證。
 - 蒙地卡羅（根節點平坦 UCB，隨機模擬）對貪婪 0 勝 10 負、0 勝 20 負，未調校，結論僅為「這版不可用」。
 - 王牌擺位（雙人，貪婪對貪婪，各 300 局，9 種擺位）：設置者勝場 112 至 139，落在誤差內，沒有優於隨機的擺位。
@@ -80,7 +79,7 @@
 ## 其他未確認或待辦（非 NPC）
 - 已安裝的 0.6.1 在 Termux 執行 `flipgame` 時，自動預載是否生效：未確認。
 - CLI 無 `--version`，是否新增：使用者未決定。
-- `notes.md`（Release 說明）未納入版本控制，是否納入未確認。
+- Release 說明 `release/notes-app.md` 與 `release/notes-cli.md` 位於被 `.gitignore` 忽略的 `release/`，未納入版本控制，是否納入未確認。
 - `pyproject.toml` 的 `project.license` 為 TOML 表格，2027-02-18 後 setuptools 將不再支援；尚未修改。
 - Termux 上直接匯入 cryptography 或 `python -m unittest` 不會自動預載；Termux 測試需手動預載 libpython 才能全過（`SheetDbTest` 12 項依賴 cryptography，NPC 相關測試不依賴）。
 - 沙箱前景執行 Python 測試未重新導向 stdin 時曾卡住；原因未查明。本次以 `< /dev/null` 執行。
