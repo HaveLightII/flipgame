@@ -11,7 +11,7 @@ const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
 const context = vm.createContext({ DECIDE: decide, performance, setTimeout });
 const api = vm.runInContext(
   html.slice(start, end) +
-    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings})",
+    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard})",
   context,
 );
 
@@ -202,4 +202,37 @@ test("App 版號一致為 0.4.0", () => {
   assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.4.0");
   assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.4\.0"$/m);
   assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.4\.0"/);
+});
+
+test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
+  const state = api.newState("A", 2);
+  api.joinState(state, "B");
+  let cache = api.prevCacheUpdate(null, state);
+  assert.equal(cache.prev, null);
+  state.status = "setup";
+  state.setup_player_index = 0;
+  state.turn_index = 0;
+  cache = api.prevCacheUpdate(cache, state);
+  assert.equal(cache.prev, null);
+  api.placeKings(state, [{ idx: 0, side: 0 }, { idx: 5, side: 1 }]);
+  cache = api.prevCacheUpdate(cache, state);
+  assert.deepEqual(JSON.parse(JSON.stringify(cache.prev)), Array(16).fill(null));
+  const kingsBoard = api.cloneBoard(state.board);
+  api.playTurn(state, api.cur(state), 10, 0);
+  cache = api.prevCacheUpdate(cache, state);
+  assert.deepEqual(JSON.parse(JSON.stringify(cache.prev)), JSON.parse(JSON.stringify(kingsBoard)));
+  assert.deepEqual(JSON.parse(JSON.stringify(api.prevCacheUpdate(cache, state).prev)), JSON.parse(JSON.stringify(kingsBoard)));
+  const missed = { ...state, moves: state.moves + 2, board: api.cloneBoard(state.board) };
+  missed.board[15] = { side: 1, king: false };
+  assert.equal(api.prevCacheUpdate(cache, missed).prev, null);
+  const finished = { ...state, status: "finished" };
+  const reset = { ...state, status: "setup", moves: 0, board: Array(16).fill(null) };
+  assert.equal(api.prevCacheUpdate(api.prevCacheUpdate(null, finished), reset).prev, null);
+});
+
+test("App 有查看上一步版面按鈕且不新增房間狀態欄位", () => {
+  assert.match(html, /查看上一步版面/);
+  assert.match(html, /返回目前版面/);
+  assert.match(html, /flipPrevCache/);
+  assert.doesNotMatch(html, /prev_board/);
 });

@@ -279,6 +279,20 @@ function playTurn(s,p,idx,side){
   return[true];
 }
 
+function cloneBoard(b){return b.map(c=>c?{...c}:null)}
+function prevCacheUpdate(cache,s){
+  const board=cloneBoard(s.board),moves=s.moves||0;
+  if(!cache||!Array.isArray(cache.last)||cache.last.length!==16)return{prev:null,last:board,moves,status:s.status};
+  let prev=Array.isArray(cache.prev)&&cache.prev.length===16?cloneBoard(cache.prev):null;
+  const changed=JSON.stringify(cache.last)!==JSON.stringify(board);
+  if(s.status==="setup"&&moves===0&&(cache.status==="finished"||moves<(cache.moves||0)))prev=null;
+  else if(changed){
+    const gap=moves-(cache.moves||0);
+    prev=(gap===1||(gap===0&&cache.status==="setup"&&s.status==="playing"))?cloneBoard(cache.last):null;
+  }
+  return{prev,last:board,moves,status:s.status};
+}
+
 const NPC_LEVELS=["easy","normal","hard","expert"],NPC_DEPTH={hard:3,expert:4},EASY_RANDOM_RATE=.35;
 const NEIGHBORS=Array.from({length:16},(_,i)=>[i>3?i-4:-1,i<12?i+4:-1,i%4?i-1:-1,i%4<3?i+1:-1].filter(j=>j>=0));
 const nowMs=()=>globalThis.performance?.now?performance.now():Date.now();
@@ -506,7 +520,7 @@ class SheetDB{
   }
 }
 
-const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0};
+const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null};
 const LEVEL_LABELS={easy:"簡單",normal:"普通",hard:"困難",expert:"專家"};
 const npcLevel=name=>app.online?null:app.npcs.get(name)||null;
 const isNpcTurn=s=>!!s&&(s.status==="setup"||s.status==="playing")&&!!npcLevel(cur(s));
@@ -523,6 +537,26 @@ function buildBoard(){
   }
 }
 
+function loadPrevCache(){
+  if(!app.online||!app.key)return null;
+  try{const map=JSON.parse(localStorage.getItem("flipPrevCache")||"{}");return map[app.key]?.cache||null}catch{return null}
+}
+function savePrevCache(){
+  if(!app.online||!app.key||!app.cache)return;
+  try{
+    const map=JSON.parse(localStorage.getItem("flipPrevCache")||"{}");
+    map[app.key]={cache:app.cache,at:Date.now()};
+    Object.entries(map).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(20).forEach(([k])=>delete map[k]);
+    localStorage.setItem("flipPrevCache",JSON.stringify(map));
+  }catch{}
+}
+function trackPrev(s){app.cache=prevCacheUpdate(app.cache,s);savePrevCache()}
+function togglePrev(){
+  if(app.viewPrev)app.viewPrev=null;
+  else if(app.cache?.prev)app.viewPrev=cloneBoard(app.cache.prev);
+  else return;
+  render();
+}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)}
 function setConn(kind,text){const c=$("#conn");c.hidden=!app.online;c.className="pill "+kind;c.textContent=text}
 function homeErr(m){$("#homeErr").textContent=m||""}
@@ -532,11 +566,12 @@ function render(){
   const me=app.online?app.me:cur(s);
   const active=s.status==="setup"||s.status==="playing";
   const npcTurn=isNpcTurn(s);
-  const myTurn=active&&cur(s)===me&&!npcTurn;
+  const view=app.viewPrev;
+  const myTurn=active&&cur(s)===me&&!npcTurn&&!view;
   if(!myTurn&&!npcTurn)app.sel=[];
   const all=s.all_players||s.players,seat=p=>SEATS[all.indexOf(p)%4];
-  s.board.forEach((c,i)=>{
-    const el=app.cells[i],mark=app.sel.find(x=>x.idx===i),face=mark||c;
+  (view||s.board).forEach((c,i)=>{
+    const el=app.cells[i],mark=view?null:app.sel.find(x=>x.idx===i),face=mark||c;
     const wasEmpty=el.classList.contains("empty");
     const occ=!!face;
     if(wasEmpty&&occ){el.classList.add("nt");void el.offsetWidth}
@@ -550,7 +585,8 @@ function render(){
   });
   const ban=$("#banner");ban.replaceChildren();
   let title;
-  if(s.status==="waiting")title=`等待玩家加入（${s.players.length}/${s.max_players}）`;
+  if(view)title="上一步版面（唯讀）";
+  else if(s.status==="waiting")title=`等待玩家加入（${s.players.length}/${s.max_players}）`;
   else if(s.status==="finished")title=s.draw?"和局":`獲勝者：${s.winner}`;
   else if(app.online&&!s.players.includes(me))title="你已被淘汰，觀戰中";
   else if(npcTurn){const sd=x=>x.side?"白":"黑";
@@ -563,7 +599,8 @@ function render(){
     else title=app.online?"輪到你出牌":`輪到 ${me} 出牌`}
   else title=`現在是 ${cur(s)} 的回合`;
   ban.style.setProperty("--c",active?seat(cur(s)):"var(--brass)");
-  ban.append(h("b",{},title),h("div",{class:"log"},s.msg));
+  ban.append(h("b",{},title),h("div",{class:"log"},view?"這是上一步行動前的棋盤；分數與回合顯示為目前狀態。":s.msg));
+  if(view)ban.append(h("div",{class:"log"},s.msg));
   if(app.online)ban.append(h("div",{class:"log"},`房間密語：${app.secret}`));
   const ul=$("#players");ul.replaceChildren();
   all.forEach(p=>{
@@ -575,8 +612,11 @@ function render(){
       h("span",{class:"sc"},String(s.scores[p]||0))));
   });
   const ctl=$("#ctl");ctl.replaceChildren();
+  const prevBtn=h("button",{class:"alt",id:"bPrev"},view?"返回目前版面":"查看上一步版面");
+  prevBtn.disabled=!view&&!(app.cache&&app.cache.prev);
+  prevBtn.onclick=togglePrev;
   if(s.status==="finished"){
-    ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("button",{class:"go",id:"bAgain"},"再來一局")));
+    ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn)));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);
   }else if(myTurn){
     const chips=h("div",{class:"chips"});
@@ -588,13 +628,15 @@ function render(){
     const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:"請選擇空格"));
     go.disabled=!ok;go.onclick=confirmMove;
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置：點已選的格子可取消，選滿兩格後再點新格會取代最早選的；切換黑／白會改最後選的那張。按 Enter 或確認設置。":"選擇面，點一個空格，再按 Enter 或再點一次同一格確認。")),chips,h("div",{class:"row"},go,clr));
+    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置：點已選的格子可取消，選滿兩格後再點新格會取代最早選的；切換黑／白會改最後選的那張。按 Enter 或確認設置。":"選擇面，點一個空格，再按 Enter 或再點一次同一格確認。")),chips,h("div",{class:"row"},go,clr),prevBtn);
     ctl.append(box);
+  }else{
+    ctl.append(h("div",{class:"ctl"},prevBtn));
   }
 }
 
 function cellClick(i){
-  const s=app.st;if(!s||s.board[i]||isNpcTurn(s))return;
+  const s=app.st;if(!s||app.viewPrev||s.board[i]||isNpcTurn(s))return;
   const at=app.sel.findIndex(x=>x.idx===i);
   if(s.status==="setup"){
     if(at>=0)app.sel.splice(at,1);
@@ -611,11 +653,12 @@ async function act(fn){
   const s=structuredClone(app.st),r=fn(s);
   if(!r[0]){toast(r[1]);app.busy=false;return}
   const next=r[2]||s;
-  try{if(app.online)await app.db.set(app.key,next);app.st=next;app.last=JSON.stringify(next);app.sel=[]}
+  try{if(app.online)await app.db.set(app.key,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;trackPrev(next)}
   catch(e){toast(e.message)}
   app.busy=false;render();scheduleNpc();
 }
 function confirmMove(fromNpc=false){
+  if(app.viewPrev&&!fromNpc)return;
   if(isNpcTurn(app.st)&&!fromNpc)return;
   const sel=app.sel.map(x=>({...x})),me=app.online?app.me:cur(app.st);
   if(app.st.status==="setup")act(s=>placeKings(s,sel));else act(s=>playTurn(s,me,sel[0].idx,sel[0].side));
@@ -646,7 +689,7 @@ async function poll(){
       else{
         app.fail=0;setConn("ok","已連線");
         const j=JSON.stringify(s);
-        if(j!==app.last&&!app.busy){app.last=j;app.st=s;render()}
+        if(j!==app.last&&!app.busy){app.last=j;app.st=s;trackPrev(s);render()}
       }
     }catch(e){app.fail++;setConn("err",`連線異常 (${Math.min(app.fail,MAX_FAIL)}/${MAX_FAIL})`)}
   }
@@ -655,7 +698,8 @@ async function poll(){
 
 function enter(s){
   clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;
+  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;
+  app.cache=prevCacheUpdate(loadPrevCache(),s);savePrevCache();
   $("#home").hidden=true;$("#game").hidden=false;$("#bHome").hidden=false;
   setConn("ok","已連線");$("#conn").hidden=!app.online;
   if(!app.cells.length)buildBoard();
@@ -664,7 +708,7 @@ function enter(s){
 }
 function leave(){
   clearTimeout(app.timer);clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];
+  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;
   $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");
 }
 
@@ -730,7 +774,10 @@ if(![...$("#theme").options].some(o=>o.value===v))v="classic";
 $("#theme").value=v;setTheme(v);$("#theme").onchange=e=>setTheme(e.target.value)}
 document.addEventListener("keydown",e=>{
   const s=app.st,tg=e.target,isCell=tg.classList&&tg.classList.contains("cell");
-  if(!s||isNpcTurn(s)||$("#game").hidden||$("#rules").open||$("#askLeave").open||(!isCell&&/^(BUTTON|INPUT|SELECT)$/.test(tg.tagName)))return;
+  if(!s||$("#game").hidden||$("#rules").open||$("#askLeave").open||(!isCell&&/^(BUTTON|INPUT|SELECT)$/.test(tg.tagName)))return;
+  if(e.key==="p"||e.key==="P"){togglePrev();return}
+  if(e.key==="Escape"&&app.viewPrev){app.viewPrev=null;render();return}
+  if(isNpcTurn(s)||app.viewPrev)return;
   if(e.key==="Escape"){app.sel=[];render()}
   else if(e.key==="Enter"){e.preventDefault();if(app.sel.length===(s.status==="setup"?2:1))confirmMove()}
 });

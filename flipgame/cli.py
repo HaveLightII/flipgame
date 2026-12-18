@@ -811,6 +811,87 @@ def lobby(gm, name):
             return None
 
 
+def cloneBoard(board):
+    return [dict(cell) if cell else None for cell in board]
+
+
+def prevCacheUpdate(cache, state):
+    """以本地快取追蹤上一步版面，不寫入房間狀態。
+
+    cache 為 {"prev", "last", "moves", "status"}；觀察到棋盤變化時，
+    上一步為變化前的棋盤。錯過兩步以上時上一步不明，設為 None。
+    """
+    board = cloneBoard(state["board"])
+    moves = state.get("moves", 0)
+    if not cache or not isinstance(cache.get("last"), list) or len(cache["last"]) != TOTAL_CELLS:
+        return {"prev": None, "last": board, "moves": moves, "status": state["status"]}
+    prev = cloneBoard(cache["prev"]) if isinstance(cache.get("prev"), list) and len(cache["prev"]) == TOTAL_CELLS else None
+    if state["status"] == "setup" and moves == 0 and (cache.get("status") == "finished" or moves < cache.get("moves", 0)):
+        prev = None
+    elif cache["last"] != board:
+        gap = moves - cache.get("moves", 0)
+        if gap == 1 or (gap == 0 and cache.get("status") == "setup" and state["status"] == "playing"):
+            prev = cloneBoard(cache["last"])
+        else:
+            prev = None
+    return {"prev": prev, "last": board, "moves": moves, "status": state["status"]}
+
+
+def prevCachePath():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "flipgame", "prev-board.json")
+
+
+def prevCacheKey(roomId):
+    """快取索引以密語的雜湊表示，不在快取檔保存密語明文。"""
+    return hashlib.sha256(roomId.encode()).hexdigest() if roomId else None
+
+
+def loadPrevCache(roomKey):
+    if not roomKey:
+        return None
+    try:
+        with open(prevCachePath(), encoding="utf-8") as f:
+            entry = json.load(f).get(roomKey)
+        return entry.get("cache") if isinstance(entry, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def savePrevCache(roomKey, cache):
+    if not roomKey or not cache:
+        return
+    path = prevCachePath()
+    try:
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError):
+            data = {}
+        data[roomKey] = {"cache": cache, "at": time.time()}
+        for key in sorted(data, key=lambda k: data[k].get("at", 0) if isinstance(data[k], dict) else 0)[:-20]:
+            del data[key]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmpPath = path + ".tmp"
+        with open(tmpPath, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmpPath, path)
+    except OSError:
+        pass
+
+
+def printPrevBoard(gm, state, cache, ask=None):
+    if cache and cache.get("prev"):
+        print("\n【上一步版面（唯讀）】")
+        print(gm.render_board({**state, "board": cloneBoard(cache["prev"])}))
+    else:
+        print("\n尚無上一步版面。")
+    if ask:
+        ask("\n按 Enter 返回目前版面: ")
+
+
 def statusHint(state, name):
     if state["status"] == "finished":
         return "\n遊戲結束！和局" if state.get("draw") else f"\n遊戲結束！冠軍是: {state['winner']}"
@@ -827,6 +908,7 @@ def gameLoop(gm, name, room_id):
     lastFrame = None
     failures = 0
     asyncInput = AsyncInput()
+    cache = loadPrevCache(prevCacheKey(gm.room_id))
 
     while True:
         try:
@@ -849,6 +931,10 @@ def gameLoop(gm, name, room_id):
             time.sleep(POLL_SECONDS)
             continue
         failures = 0
+        newCache = prevCacheUpdate(cache, state)
+        if newCache != cache:
+            cache = newCache
+            savePrevCache(prevCacheKey(gm.room_id), cache)
 
         isMyTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
         frame = f"我是: {name} | 房間: {room_id}\n" + gm.render_board(state) + statusHint(state, name)
@@ -858,7 +944,7 @@ def gameLoop(gm, name, room_id):
             lastFrame = frame
 
         if state["status"] == "finished":
-            prompt = "\n輸入 'r' 重新開始此房間遊戲，或按 Ctrl+C 離開: "
+            prompt = "\n輸入 'r' 重新開始此房間遊戲，'p' 查看上一步版面，或按 Ctrl+C 離開: "
             if redrawn:
                 asyncInput.start(prompt)
             action = asyncInput.poll(POLL_SECONDS)
@@ -866,6 +952,9 @@ def gameLoop(gm, name, room_id):
                 return
             if action.strip().lower() == 'r':
                 gm.reset_game()
+                lastFrame = None
+            elif action.strip().lower() == 'p':
+                printPrevBoard(gm, state, cache, asyncInput.ask)
                 lastFrame = None
             elif action:
                 lastFrame = None
@@ -876,14 +965,23 @@ def gameLoop(gm, name, room_id):
             continue
 
         if state["status"] == "setup":
-            print("\n【設置階段】請輸入兩張王牌的 '位置+顏色' (例如: A1 0, B2 1)")
+            print("\n【設置階段】請輸入兩張王牌的 '位置+顏色' (例如: A1 0, B2 1)，輸入 'p' 查看上一步版面")
             print("顏色代號: 0/b=黑(■), 1/w=白(□)")
             in1 = asyncInput.ask("王牌 1: ")
+            if in1.strip().lower() == 'p':
+                printPrevBoard(gm, state, cache, asyncInput.ask)
+                lastFrame = None
+                continue
             in2 = asyncInput.ask("王牌 2: ")
             success, msg = gm.place_king_setup(state, name, [in1, in2])
         else:
-            print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)")
-            success, msg = gm.play_turn(state, name, asyncInput.ask("指令: "))
+            print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)，輸入 'p' 查看上一步版面")
+            command = asyncInput.ask("指令: ")
+            if command.strip().lower() == 'p':
+                printPrevBoard(gm, state, cache, asyncInput.ask)
+                lastFrame = None
+                continue
+            success, msg = gm.play_turn(state, name, command)
 
         if not success:
             print(f"錯誤: {msg}")
@@ -936,13 +1034,17 @@ def npcAct(gm, state, npcName, level, rng=None):
 
 def soloLoop(gm, name, npcList, level, ask=readLine, pause=time.sleep):
     levelText = LEVEL_LABELS[level]
+    cache = None
     while True:
         state = gm.get_state()
+        cache = prevCacheUpdate(cache, state)
         drawFrame(f"我是: {name} | 單人模式 NPC 難度: {levelText}\n" + gm.render_board(state) + statusHint(state, name))
         if state["status"] == "finished":
-            action = ask("\n輸入 'r' 重新開始，或輸入 'q' 離開: ").strip().lower()
+            action = ask("\n輸入 'r' 重新開始，'p' 查看上一步版面，或輸入 'q' 離開: ").strip().lower()
             if action == "r":
                 gm.reset_game()
+            elif action == "p":
+                printPrevBoard(gm, state, cache, ask)
             elif action == "q":
                 return
             continue
@@ -952,14 +1054,21 @@ def soloLoop(gm, name, npcList, level, ask=readLine, pause=time.sleep):
             pause(random.uniform(0.4, 0.8))
             success, msg = npcAct(gm, state, cur, level)
         elif state["status"] == "setup":
-            print("\n【設置階段】請輸入兩張王牌的 '位置+顏色' (例如: A1 0, B2 1)")
+            print("\n【設置階段】請輸入兩張王牌的 '位置+顏色' (例如: A1 0, B2 1)，輸入 'p' 查看上一步版面")
             print("顏色代號: 0/b=黑(■), 1/w=白(□)")
             in1 = ask("王牌 1: ")
+            if in1.strip().lower() == 'p':
+                printPrevBoard(gm, state, cache, ask)
+                continue
             in2 = ask("王牌 2: ")
             success, msg = gm.place_king_setup(state, name, [in1, in2])
         else:
-            print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)")
-            success, msg = gm.play_turn(state, name, ask("指令: "))
+            print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)，輸入 'p' 查看上一步版面")
+            command = ask("指令: ")
+            if command.strip().lower() == 'p':
+                printPrevBoard(gm, state, cache, ask)
+                continue
+            success, msg = gm.play_turn(state, name, command)
         if not success:
             print(f"錯誤: {msg}")
             pause(2)
@@ -1163,17 +1272,18 @@ class FlipTui:
         self.drawHeader(text)
         self.screen.refresh()
 
-    def drawGame(self, gm, state, name, roomLabel, cursorIndex, side, selectedKings, message):
+    def drawGame(self, gm, state, name, roomLabel, cursorIndex, side, selectedKings, message, viewBoard=None):
         height, width = self.screen.getmaxyx()
         self.screen.erase()
-        myTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
+        board = viewBoard if viewBoard is not None else state["board"]
+        myTurn = viewBoard is None and state["status"] in ("setup", "playing") and currentPlayer(state) == name
         self.drawText(0, 2, f"翻牌桌遊 v{__version__} | {roomLabel} | 我是：{name}",
                       self.curses.A_BOLD | self.colorAttr(1))
         boardTop, boardLeft, cellWidth, cellHeight = 3, 5, 6, 3
         for col in range(GRID_SIZE):
             self.drawText(boardTop - 1, boardLeft + col * cellWidth + 2, chr(ord("A") + col), self.curses.A_DIM)
-        selectedMap = dict(selectedKings)
-        for index, cell in enumerate(state["board"]):
+        selectedMap = dict(selectedKings) if viewBoard is None else {}
+        for index, cell in enumerate(board):
             row, col = divmod(index, GRID_SIZE)
             y, x = boardTop + row * cellHeight, boardLeft + col * cellWidth
             if col == 0:
@@ -1203,11 +1313,11 @@ class FlipTui:
         infoTop = boardTop - 1 if width >= 74 else boardTop + GRID_SIZE * cellHeight + 1
         infoWidth = max(16, width - infoLeft - 2)
         lines = []
-        hint = statusHint(state, name).strip()
+        hint = "上一步版面（唯讀）" if viewBoard is not None else statusHint(state, name).strip()
         lines.extend((line, self.curses.A_BOLD) for line in wrapText(hint, infoWidth))
         lines.extend((line, 0) for line in wrapText(f"訊息：{state['msg']}", infoWidth))
         kingsOnBoard = [f"{index_to_coords(i)}({'白' if c['side'] == 1 else '黑'})"
-                        for i, c in enumerate(state["board"]) if c and c.get("king")]
+                        for i, c in enumerate(board) if c and c.get("king")]
         lines.append((f"王牌：{', '.join(kingsOnBoard) if kingsOnBoard else '（無）'}", 0))
         lines.append(("", 0))
         turn = currentPlayer(state)
@@ -1225,20 +1335,32 @@ class FlipTui:
                 self.drawText(infoTop + i, infoLeft, line, attr)
         if message:
             self.drawText(height - 2, 2, message, self.colorAttr(3))
-        if state["status"] == "finished":
-            footer = "r 重新開始，q 返回"
+        if viewBoard is not None:
+            footer = "p／Esc／q 返回目前版面"
+        elif state["status"] == "finished":
+            footer = "r 重新開始，p 查看上一步，q 返回"
         elif myTurn and state["status"] == "setup":
-            footer = "方向鍵／hjkl 移動，b 黑，w 白，空白鍵切換，Enter 選定王牌，q 返回"
+            footer = "方向鍵／hjkl，b 黑，w 白，空白切換，Enter 選定王牌，p 上一步，q 返回"
         elif myTurn:
-            footer = "方向鍵／hjkl 移動，b 黑，w 白，空白鍵切換，Enter 落子，q 返回"
+            footer = "方向鍵／hjkl，b 黑，w 白，空白切換，Enter 落子，p 上一步，q 返回"
         else:
-            footer = "等待中，畫面會自動更新，q 返回"
+            footer = "等待中，畫面會自動更新，p 查看上一步，q 返回"
         self.drawFooter(footer)
         self.screen.refresh()
 
     def gameLoop(self, gm, name, roomLabel, npcList=(), level="normal"):
         cursorIndex, side, selectedKings, message = 5, 0, [], ""
         state, failures, nextPoll, npcReadyAt, lastTurnKey = None, 0, 0, None, None
+        cache, viewBoard = (None if npcList else loadPrevCache(prevCacheKey(gm.room_id))), None
+
+        def togglePrev():
+            nonlocal viewBoard, message
+            if viewBoard is not None:
+                viewBoard = None
+            elif cache and cache.get("prev"):
+                viewBoard = cloneBoard(cache["prev"])
+            else:
+                message = "尚無上一步版面。"
         while True:
             now = time.monotonic()
             if state is None or npcList or now >= nextPoll:
@@ -1260,6 +1382,11 @@ class FlipTui:
                     return
                 continue
 
+            newCache = prevCacheUpdate(cache, state)
+            if newCache != cache:
+                cache = newCache
+                if not npcList:
+                    savePrevCache(prevCacheKey(gm.room_id), cache)
             turnKey = (state["status"], state["moves"], state["turn_index"], len(state["players"]))
             myTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
             if turnKey != lastTurnKey:
@@ -1268,14 +1395,20 @@ class FlipTui:
                     cursorIndex = firstEmptyIndex(state, cursorIndex)
                     if state["status"] == "setup":
                         selectedKings = []
-            self.drawGame(gm, state, name, roomLabel, cursorIndex, side, selectedKings, message)
+            self.drawGame(gm, state, name, roomLabel, cursorIndex, side, selectedKings, message, viewBoard)
             cur = currentPlayer(state)
 
             if state["status"] == "finished":
                 key = self.readKey(200)
+                if isinstance(key, str) and key.lower() == "p":
+                    togglePrev()
+                    continue
                 if key in ("q", "Q") or self.isEscape(key):
+                    if viewBoard is not None:
+                        viewBoard = None
+                        continue
                     return
-                if isinstance(key, str) and key.lower() == "r":
+                if viewBoard is None and isinstance(key, str) and key.lower() == "r":
                     try:
                         gm.reset_game()
                         message, nextPoll = "", 0
@@ -1287,8 +1420,13 @@ class FlipTui:
                 if npcReadyAt is None:
                     npcReadyAt = now + random.uniform(0.4, 0.8)
                 key = self.readKey(50)
-                if key in ("q", "Q") or self.isEscape(key):
-                    return
+                if isinstance(key, str) and key.lower() == "p":
+                    togglePrev()
+                elif key in ("q", "Q") or self.isEscape(key):
+                    if viewBoard is not None:
+                        viewBoard = None
+                    else:
+                        return
                 if time.monotonic() >= npcReadyAt:
                     success, msg = npcAct(gm, state, cur, level)
                     message = "" if success else f"錯誤：{msg}"
@@ -1298,12 +1436,18 @@ class FlipTui:
             key = self.readKey(200 if not myTurn else 500)
             if key is None:
                 continue
+            if isinstance(key, str) and key.lower() == "p":
+                togglePrev()
+                continue
             if key in ("q", "Q") or self.isEscape(key):
+                if viewBoard is not None:
+                    viewBoard = None
+                    continue
                 if selectedKings:
                     selectedKings, message = [], ""
                     continue
                 return
-            if not myTurn:
+            if viewBoard is not None or not myTurn:
                 continue
             direction = self.keyDirection(key)
             if direction:

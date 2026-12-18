@@ -55,6 +55,8 @@
 
 2 人時每個 NPC 可選難度，策略與終端機 TUI 版相同：簡單為 35% 機率隨機落子、其餘用普通策略，普通為貪婪法，困難為 alpha-beta 搜尋深度 3，專家為深度 4。3 至 4 人時 NPC 一律使用普通策略，難度選擇停用。王牌擺位為隨機兩格、隨機兩面。NPC 每步先等待 0.4 至 0.8 秒，搜尋運算會分段讓出介面執行緒，選定落子後會先預覽約 0.32 秒再放下。
 
+遊戲畫面有「查看上一步版面」按鈕（或按 `p`），點按切換顯示上一步行動前的棋盤（唯讀，分數與回合仍顯示目前狀態），再點「返回目前版面」切回；查看期間不能落子，對手或 NPC 在查看期間行動時畫面不會跳動。上一步版面只保存在本地快取，不寫入房間狀態：連線模式存於瀏覽器 `localStorage`（以房間 key 索引，最多保留 20 間），單機模式只存在記憶體。因此首次進入已進行中的房間、錯過兩步以上才重新連線、或新局剛開始時，可能沒有上一步可看，按鈕會停用。
+
 ### 建置 Tauri App
 
 需求：Node.js、Rust 工具鏈，以及 [Tauri 2 的系統相依套件](https://v2.tauri.app/start/prerequisites/)。
@@ -114,7 +116,7 @@ python -m flipgame
 flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
 ```
 
-0.4.0 起，終端機版改為 curses TUI 互動程式：在終端機中執行時自動啟動 TUI，大廳選單以方向鍵或 `j`／`k` 選擇、Enter 確認；棋盤以方向鍵或 `hjkl` 移動游標，`b` 選黑、`w` 選白、空白鍵切換顏色，Enter 落子或選定王牌，`q` 返回。房間密語輸入時預設遮罩，Tab 可顯示或隱藏。非終端機環境自動使用文字介面，亦可加 `--text` 強制使用原文字介面（輸入 `A1 0` 之類的座標與顏色）。Windows 需另裝 `windows-curses` 才能使用 TUI。
+0.4.0 起，終端機版改為 curses TUI 互動程式：在終端機中執行時自動啟動 TUI，大廳選單以方向鍵或 `j`／`k` 選擇、Enter 確認；棋盤以方向鍵或 `hjkl` 移動游標，`b` 選黑、`w` 選白、空白鍵切換顏色，Enter 落子或選定王牌，`p` 查看上一步版面（唯讀，`p`／Esc／`q` 返回目前版面），`q` 返回。房間密語輸入時預設遮罩，Tab 可顯示或隱藏。上一步版面只保存在本地快取，不寫入房間狀態：連線模式存於 `~/.cache/flipgame/prev-board.json`（或 `$XDG_CACHE_HOME/flipgame/prev-board.json`，以房間密語的 SHA-256 雜湊索引，不保存密語明文，最多保留 20 間），單人模式只存在記憶體；文字介面輸入 `p` 亦可查看。首次進入已進行中的房間、錯過兩步以上才重新連線、或新局剛開始時，可能沒有上一步可看。非終端機環境自動使用文字介面，亦可加 `--text` 強制使用原文字介面（輸入 `A1 0` 之類的座標與顏色）。Windows 需另裝 `windows-curses` 才能使用 TUI。
 
 預設使用內建的公開後端（專案 Google 表單與公開 CSV），所有安裝者直接執行 `flipgame` 即可；欄位編號已內建；自訂表單未指定 `--form-entries` 時，啟動會自動從表單頁面解析。以下參數僅在改用自己的後端時需要。
 
@@ -184,7 +186,7 @@ python -m unittest -v test_game
 node --test test_npc.mjs
 ```
 
-Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 87 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
+Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 90 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
 
 ```
 LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -m unittest -q test_game

@@ -948,6 +948,50 @@ class TuiTest(unittest.TestCase):
         self.assertIn("B2 白□", rendered)
         self.assertIn("Enter 選定王牌", rendered)
 
+    def testPrevCacheUpdateTransitions(self):
+        gm, _ = main.startSolo("我", 2)
+        state = gm.get_state()
+        cache = main.prevCacheUpdate(None, state)
+        self.assertIsNone(cache["prev"])
+        setupPlayer = main.currentPlayer(state)
+        gm.place_king_setup(state, setupPlayer, ["A1 0", "B2 1"])
+        cache = main.prevCacheUpdate(cache, state)
+        self.assertEqual(cache["prev"], [None] * 16)
+        kingsBoard = main.cloneBoard(state["board"])
+        gm.play_turn(state, main.currentPlayer(state), "C3 0")
+        cache = main.prevCacheUpdate(cache, state)
+        self.assertEqual(cache["prev"], kingsBoard)
+        same = main.prevCacheUpdate(cache, state)
+        self.assertEqual(same["prev"], kingsBoard)
+        state["moves"] += 2
+        state["board"][15] = {"side": 1, "king": False}
+        self.assertIsNone(main.prevCacheUpdate(cache, state)["prev"])
+        finished = {**state, "status": "finished"}
+        cache = main.prevCacheUpdate(None, finished)
+        reset = {**state, "status": "setup", "moves": 0, "board": [None] * 16}
+        self.assertIsNone(main.prevCacheUpdate(cache, reset)["prev"])
+
+    def testPrevCacheSaveLoad(self):
+        cache = {"prev": [None] * 16, "last": [None] * 16, "moves": 0, "status": "setup"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
+            main.savePrevCache("roomkey", cache)
+            self.assertEqual(main.loadPrevCache("roomkey"), cache)
+            self.assertIsNone(main.loadPrevCache("other"))
+            self.assertTrue(os.path.exists(os.path.join(tmp, "flipgame", "prev-board.json")))
+
+    def testDrawGameViewPrevBoard(self):
+        gm, _ = main.startSolo("我", 2)
+        state = gm.get_state()
+        state["board"][0] = {"side": 0, "king": True}
+        prevBoard = [None] * 16
+        prevBoard[5] = {"side": 1, "king": True}
+        tui, screen = self.makeTui()
+        tui.drawGame(gm, state, "我", "單人模式", 5, 1, [], "", prevBoard)
+        rendered = "".join(screen.texts)
+        self.assertIn("上一步版面（唯讀）", rendered)
+        self.assertIn("B2(白)", rendered)
+        self.assertIn("p／Esc／q 返回目前版面", rendered)
+
 
 class SoloModeTest(unittest.TestCase):
     def runSolo(self, total, level, humanCommands=None, finishes=("q",), seed=0):
