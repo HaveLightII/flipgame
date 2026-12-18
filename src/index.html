@@ -60,6 +60,7 @@ input,select{min-width:0;background:var(--t2);border:1px solid var(--line);borde
 .f0{background:var(--face0);border:1px solid var(--edge0)}
 .f1{transform:rotateY(180deg);background:var(--face1);border:1px solid var(--edge1)}
 .ghost{border-style:solid;border-color:var(--brass);animation:pulse 1.2s ease-in-out infinite}
+.cell.cursor{border-style:solid;border-color:var(--brass);outline:3px solid var(--brass);outline-offset:2px}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brass) 70%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
 
 .king .face{outline:3px solid var(--brass);outline-offset:-3px}
@@ -279,6 +280,12 @@ function playTurn(s,p,idx,side){
   return[true];
 }
 
+function moveCursor(idx,dir){
+  let r=idx>>2,c=idx&3;
+  if(dir==="up")r=Math.max(0,r-1);else if(dir==="down")r=Math.min(3,r+1);
+  else if(dir==="left")c=Math.max(0,c-1);else if(dir==="right")c=Math.min(3,c+1);
+  return r*4+c;
+}
 function cloneBoard(b){return b.map(c=>c?{...c}:null)}
 function prevCacheUpdate(cache,s){
   const board=cloneBoard(s.board),moves=s.moves||0;
@@ -520,7 +527,7 @@ class SheetDB{
   }
 }
 
-const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null};
+const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null,cursor:5,kb:false};
 const LEVEL_LABELS={easy:"簡單",normal:"普通",hard:"困難",expert:"專家"};
 const npcLevel=name=>app.online?null:app.npcs.get(name)||null;
 const isNpcTurn=s=>!!s&&(s.status==="setup"||s.status==="playing")&&!!npcLevel(cur(s));
@@ -569,9 +576,14 @@ function render(){
   const view=app.viewPrev;
   const myTurn=active&&cur(s)===me&&!npcTurn&&!view;
   if(!myTurn&&!npcTurn)app.sel=[];
+  if(myTurn&&app.kb&&s.board[app.cursor]&&!app.sel.some(x=>x.idx===app.cursor)){
+    const empty=s.board.findIndex(c=>!c);if(empty>=0)app.cursor=empty;
+  }
   const all=s.all_players||s.players,seat=p=>SEATS[all.indexOf(p)%4];
   (view||s.board).forEach((c,i)=>{
-    const el=app.cells[i],mark=view?null:app.sel.find(x=>x.idx===i),face=mark||c;
+    const el=app.cells[i];
+    const mark=view?null:(app.sel.find(x=>x.idx===i)||(myTurn&&app.kb&&i===app.cursor&&!c?{idx:i,side:app.side}:null));
+    const face=mark||c;
     const wasEmpty=el.classList.contains("empty");
     const occ=!!face;
     if(wasEmpty&&occ){el.classList.add("nt");void el.offsetWidth}
@@ -580,6 +592,7 @@ function render(){
     el.classList.toggle("king",!!(c&&c.king)||(!!mark&&s.status==="setup"));
     el.classList.toggle("ghost",!!mark);
     el.classList.toggle("can",myTurn&&!c);
+    el.classList.toggle("cursor",myTurn&&app.kb&&i===app.cursor);
     el.disabled=!(myTurn&&!c);
     if(wasEmpty&&occ)requestAnimationFrame(()=>el.classList.remove("nt"));
   });
@@ -596,6 +609,7 @@ function render(){
   else if(myTurn){const sd=x=>x.side?"白":"黑";
     if(s.status==="setup")title=`輪到你設置王牌（已選 ${app.sel.length}/2${app.sel.length?"："+app.sel.map(x=>coord(x.idx)+sd(x)).join("、"):""}）`;
     else if(app.sel.length)title=`預備放置 ${coord(app.sel[0].idx)}（${sd(app.sel[0])}），${touch?"按下方按鈕確認":"按 Enter 確認"}`;
+    else if(app.kb)title=`預備放置 ${coord(app.cursor)}（${app.side?"白":"黑"}），空白鍵換面，Enter 放置`;
     else title=app.online?"輪到你出牌":`輪到 ${me} 出牌`}
   else title=`現在是 ${cur(s)} 的回合`;
   ban.style.setProperty("--c",active?seat(cur(s)):"var(--brass)");
@@ -625,10 +639,11 @@ function render(){
       b.onclick=()=>{app.side=v;const m=app.sel[app.sel.length-1];if(m)m.side=v;render()};chips.append(b);
     });
     const need=s.status==="setup"?2:1,ok=app.sel.length===need;
-    const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:"請選擇空格"));
-    go.disabled=!ok;go.onclick=confirmMove;
+    const kbReady=app.kb&&s.status==="playing"&&!s.board[app.cursor];
+    const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:kbReady?`放置 ${coord(app.cursor)}（${app.side?"白":"黑"}）`:"請選擇空格"));
+    go.disabled=!ok&&!kbReady;go.onclick=()=>kbReady&&!ok?kbEnter():confirmMove();
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置：點已選的格子可取消，選滿兩格後再點新格會取代最早選的；切換黑／白會改最後選的那張。按 Enter 或確認設置。":"選擇面，點一個空格，再按 Enter 或再點一次同一格確認。")),chips,h("div",{class:"row"},go,clr),prevBtn);
+    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),prevBtn);
     ctl.append(box);
   }else{
     ctl.append(h("div",{class:"ctl"},prevBtn));
@@ -637,6 +652,7 @@ function render(){
 
 function cellClick(i){
   const s=app.st;if(!s||app.viewPrev||s.board[i]||isNpcTurn(s))return;
+  app.cursor=i;app.kb=false;
   const at=app.sel.findIndex(x=>x.idx===i);
   if(s.status==="setup"){
     if(at>=0)app.sel.splice(at,1);
@@ -656,6 +672,21 @@ async function act(fn){
   try{if(app.online)await app.db.set(app.key,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;trackPrev(next)}
   catch(e){toast(e.message)}
   app.busy=false;render();scheduleNpc();
+}
+function kbEnter(){
+  const s=app.st;if(!s||app.viewPrev||isNpcTurn(s))return;
+  const me=app.online?app.me:cur(s);
+  if(!((s.status==="setup"||s.status==="playing")&&cur(s)===me))return;
+  if(s.status==="setup"){
+    if(app.sel.length===2)return confirmMove();
+    const at=app.sel.findIndex(x=>x.idx===app.cursor);
+    if(at>=0)app.sel.splice(at,1);
+    else if(!s.board[app.cursor])app.sel.push({idx:app.cursor,side:app.side});
+    render();return;
+  }
+  if(s.board[app.cursor])return;
+  app.sel=[{idx:app.cursor,side:app.side}];
+  confirmMove();
 }
 function confirmMove(fromNpc=false){
   if(app.viewPrev&&!fromNpc)return;
@@ -698,7 +729,7 @@ async function poll(){
 
 function enter(s){
   clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;
+  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;app.kb=false;app.cursor=5;
   app.cache=prevCacheUpdate(loadPrevCache(),s);savePrevCache();
   $("#home").hidden=true;$("#game").hidden=false;$("#bHome").hidden=false;
   setConn("ok","已連線");$("#conn").hidden=!app.online;
@@ -708,7 +739,7 @@ function enter(s){
 }
 function leave(){
   clearTimeout(app.timer);clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;
+  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;
   $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");
 }
 
@@ -774,12 +805,37 @@ if(![...$("#theme").options].some(o=>o.value===v))v="classic";
 $("#theme").value=v;setTheme(v);$("#theme").onchange=e=>setTheme(e.target.value)}
 document.addEventListener("keydown",e=>{
   const s=app.st,tg=e.target,isCell=tg.classList&&tg.classList.contains("cell");
-  if(!s||$("#game").hidden||$("#rules").open||$("#askLeave").open||(!isCell&&/^(BUTTON|INPUT|SELECT)$/.test(tg.tagName)))return;
+  if(!s||$("#game").hidden||$("#rules").open||$("#askLeave").open||/^(INPUT|SELECT|TEXTAREA)$/.test(tg.tagName))return;
   if(e.key==="p"||e.key==="P"){togglePrev();return}
   if(e.key==="Escape"&&app.viewPrev){app.viewPrev=null;render();return}
   if(isNpcTurn(s)||app.viewPrev)return;
+  const me=app.online?app.me:cur(s);
+  const myTurn=(s.status==="setup"||s.status==="playing")&&cur(s)===me;
+  const dirs={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+  if(dirs[e.key]){
+    if(!myTurn)return;
+    e.preventDefault();app.kb=true;app.cursor=moveCursor(app.cursor,dirs[e.key]);render();
+    const el=app.cells[app.cursor];if(el&&!el.disabled)el.focus({preventScroll:true});
+    return;
+  }
+  if(e.key===" "){
+    if(!myTurn||(!isCell&&tg.tagName==="BUTTON"))return;
+    e.preventDefault();app.kb=true;app.side=1-app.side;
+    const m=app.sel.find(x=>x.idx===app.cursor);if(m)m.side=app.side;
+    render();return;
+  }
   if(e.key==="Escape"){app.sel=[];render()}
-  else if(e.key==="Enter"){e.preventDefault();if(app.sel.length===(s.status==="setup"?2:1))confirmMove()}
+  else if(e.key==="Enter"){
+    if(!isCell&&tg.tagName==="BUTTON")return;
+    e.preventDefault();
+    if(app.kb)kbEnter();
+    else if(app.sel.length===(s.status==="setup"?2:1))confirmMove();
+  }
+});
+document.addEventListener("keyup",e=>{
+  if(e.key!==" "||!app.kb||$("#game").hidden)return;
+  const tg=e.target;
+  if(tg.classList&&tg.classList.contains("cell"))e.preventDefault();
 });
 $("#bRules").onclick=()=>$("#rules").showModal();
 $("#bHome").onclick=()=>{

@@ -11,7 +11,7 @@ const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
 const context = vm.createContext({ DECIDE: decide, performance, setTimeout });
 const api = vm.runInContext(
   html.slice(start, end) +
-    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard})",
+    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor})",
   context,
 );
 
@@ -235,4 +235,22 @@ test("App 有查看上一步版面按鈕且不新增房間狀態欄位", () => {
   assert.match(html, /返回目前版面/);
   assert.match(html, /flipPrevCache/);
   assert.doesNotMatch(html, /prev_board/);
+});
+
+test("moveCursor 方向鍵移動並停在邊界", () => {
+  assert.equal(api.moveCursor(5, "up"), 1);
+  assert.equal(api.moveCursor(5, "down"), 9);
+  assert.equal(api.moveCursor(5, "left"), 4);
+  assert.equal(api.moveCursor(5, "right"), 6);
+  assert.equal(api.moveCursor(0, "up"), 0);
+  assert.equal(api.moveCursor(0, "left"), 0);
+  assert.equal(api.moveCursor(15, "down"), 15);
+  assert.equal(api.moveCursor(15, "right"), 15);
+});
+
+test("App 鍵盤操作：方向鍵移動、空白鍵換面、Enter 放置", () => {
+  assert.match(html, /ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"/);
+  assert.match(html, /app\.side=1-app\.side/);
+  assert.match(html, /function kbEnter\(\)/);
+  assert.match(html, /空白鍵換面，Enter 放置/);
 });

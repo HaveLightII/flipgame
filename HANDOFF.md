@@ -3,7 +3,7 @@
 ## 專案
 - flipgame：4x4 翻牌桌遊。網頁版與 Tauri 2 App 共用 `src/index.html`（JS 規則與 JS NPC），終端機 TUI 版為 `flipgame/cli.py`（Python 規則，含 curses TUI 與文字備援介面），NPC 為 `flipgame/npc.py`。JS 與 Python 兩套規則各自實作，沒有共用程式碼；JS NPC 移植自 `npc.py`。
 - 版本：App 與終端機 TUI 版統一為 `0.4.0`。App 版號在 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 的 `app` 套件；TUI 版版號在 `flipgame/__init__.py` 的 `__version__`，`pyproject.toml` 以 dynamic version 讀取。TUI 版前身為 CLI 0.7.1，版號降至 0.4.0，已安裝舊版者需強制重新安裝（`uv tool install --force`）。
-- 測試：Python `test_game.py` 90 項；JS `test_npc.mjs` 11 項（`node --test test_npc.mjs` 或 `npm test`）。
+- 測試：Python `test_game.py` 90 項；JS `test_npc.mjs` 13 項（`node --test test_npc.mjs` 或 `npm test`）。
 - 使用者路徑 `~/gits/flipgame`（裝置 `havelight-ubuntu-main`），分支 `main`，儲存庫 `HaveLightII/flipgame`；先前亦在 Termux（Android，Python 3.14）作業。
 - 慣例：繁體中文（台灣用語）、禁止表情符號；Git 變更以 `.patch` 交付（`git am`），App 0.4.0 建置發布與其後的 TUI 改版依使用者指示直接 commit、push；函數與變數 camelCase；App 與終端機 TUI 版統一版號、合併發行，不再分開發行，今後標籤用 `vX.Y.Z`（0.4.0 標籤為既有的 `app-v0.4.0`）。
 
@@ -49,7 +49,7 @@
 - `package.json` 新增 `"test": "node --test test_npc.mjs"`。
 
 ### 驗證結果（沙箱：Node.js v24.22.1、Python 3.12.3，1.5 CPU 份額，非 Termux、非真機）
-- `node --test test_npc.mjs`：11 項全過。涵蓋 `chooseKings` 合法性與回合檢查、四種難度合法落子且不改狀態、簡單隨機率命中、三至四人難度視為普通、`chooseMoveAsync` 與同步版同種子同結果且運算中 timer 能觸發、大廳座位控制項與預設值、App 版號五處一致、`prevCacheUpdate` 本地快取轉換與查看上一步按鈕存在且無 `prev_board` 房間狀態欄位。
+- `node --test test_npc.mjs`：13 項全過。涵蓋 `chooseKings` 合法性與回合檢查、四種難度合法落子且不改狀態、簡單隨機率命中、三至四人難度視為普通、`chooseMoveAsync` 與同步版同種子同結果且運算中 timer 能觸發、大廳座位控制項與預設值、App 版號五處一致、`prevCacheUpdate` 本地快取轉換、查看上一步按鈕存在且無 `prev_board` 房間狀態欄位、`moveCursor` 邊界與鍵盤操作處理。
 - `Sim` 與 `index.html` 規則差異測試（在 `test_npc.mjs` 內）：以 `vm` 擷取 `src/index.html` 中 `const LINES=` 至 `const utf8=` 的區段執行；2、3、4 人各 40 局隨機對局（70% 普通 NPC、30% 隨機），每步比對盤面、王牌、分數、持有王牌、最後得分、玩家順序、輪次、終局與勝者。結果：120 局全結束、和局 2 局、淘汰發生 35 局、棋盤全滿結束 19 局、未結束 0 局。把 `Sim.checkEnd` 的 `>= DECIDE` 改壞為 `> DECIDE` 後，該測試會失敗（變異檢查通過，改壞處已還原）。
 - 強度測試（在 `test_npc.mjs` 內，2 人、座位輪流、隨機王牌、上限 200 手）：普通對隨機 30 局為 30 勝 0 負 0 和；困難對普通 20 局為 18 勝 1 負 1 和；專家對普通 10 局為 9 勝 0 負 1 和。
 - 額外自我對戰（沙箱腳本 `/tmp/probe.mjs`，不在版本庫內；2 人、座位輪流、隨機王牌、上限 200 手）：
@@ -70,6 +70,7 @@
 - TUI 改版驗證（2026-12-18）：`havelight-ubuntu-main` 上 Python 3.14.4 執行 `python3 -m unittest test_game`，87 項全過；`npm test` 9 項全過。虛擬終端機（80x24，`TERM=xterm-256color`）實測 `--solo` TUI：暱稱輸入、人數與難度選單、王牌設置、落子、`q` 離開，exit 0；`--local` TUI 實測建立房間（密語遮罩輸入）與等待畫面，`q` 返回大廳再離開，exit 0。`python3 -m build --wheel --sdist --outdir release .` 產出 `flipgame-0.4.0-py3-none-any.whl`（39,628 bytes，SHA-256 `e3b3c7f5b418e7143146d4da59ce896c52725649346ec66d8f8fd2761fc53275`）與 `flipgame-0.4.0.tar.gz`（54,071 bytes，SHA-256 `2579603053618bceb68227f3c9726b1e72c3f34562ff3b555903ded24ff764d1`）；wheel 以 venv `--no-deps` 安裝後 `flipgame --version` 輸出 `flipgame 0.4.0`。
 - 文件同步（2026-12-18）：`README.md` 的 Termux 測試總數修正為 87 項（`SheetDbTest` 錯誤仍為 12 項）；`README.pdf` 以 `mdtopdf README.md`（pandoc 加 xelatex）依目前 `README.md` 重新產生；GitHub 儲存庫簡介改為「Python 終端機 TUI」，topics 以 `tui` 取代 `cli`。本次僅修正文件與儲存庫中繼資料，未重建 0.4.0 資產、未移動 `app-v0.4.0` 標籤、未修改 Release。
 - 查看上一步版面（2026-12-18）：App 與終端機版新增唯讀查看上一步行動前棋盤，依 Huang 指示不新增房間狀態，改以本地快取保存。App 為「查看上一步版面／返回目前版面」按鈕（或 `p` 鍵，Esc 返回），連線模式快取存於 `localStorage` 的 `flipPrevCache`（以房間 key 索引，最多 20 間），單機模式僅記憶體；TUI 按 `p` 切換（Esc／`q` 返回），文字介面輸入 `p`，連線模式快取存於 `~/.cache/flipgame/prev-board.json`（或 `$XDG_CACHE_HOME` 下，以密語 SHA-256 雜湊索引，不存密語明文，最多 20 間），單人模式僅記憶體。兩邊共用同一轉換邏輯（JS `prevCacheUpdate`／Python `prevCacheUpdate`）：觀察到棋盤變化時上一步為變化前棋盤，王牌設置前為空盤；錯過兩步以上（`moves` 差大於 1）時上一步設為無；新局（`finished` 後 `setup` 且 `moves` 為 0）清空。查看期間停用落子，畫面凍結在按下當下的快照，對手／NPC 行動不影響查看畫面。版號未改（仍 0.4.0），未發布。
+- App 鍵盤操作（2026-12-18）：方向鍵移動游標（`moveCursor`，停在邊界）、空白鍵切換黑／白面（游標在已選王牌上時改該張面）、Enter 放置（設置階段 Enter 選定王牌，選滿兩張後再按 Enter 確認設置；出牌階段 Enter 直接放置游標格）。游標預覽（`app.kb`）只在按過方向鍵或空白鍵後顯示，點按棋盤後隱藏；游標格被佔據時自動移到第一個空格。查看上一步、NPC 回合、對話框開啟或焦點在輸入欄位時不處理落子鍵；焦點在非棋盤按鈕時空白鍵與 Enter 維持按鈕原生行為。裝置上以 headless Chrome 實測鍵盤設置王牌與落子成功。版號未改（仍 0.4.0），未發布。
 - 未驗證：`.deb` 實際安裝啟動、`.apk` 真機安裝與 WebView、真實瀏覽器版面與觸控、App 0.4.0 與 0.3.0 實際連線、CSP 下連線讀寫、TUI 在 Termux 與 Windows（`windows-curses`）的實際操作、TUI 連線版對真實後端的完整對局。
 
 ## 先前完成：CLI 0.7.1 單人模式 NPC（現為終端機 TUI 版）
