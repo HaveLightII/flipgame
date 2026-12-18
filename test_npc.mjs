@@ -254,3 +254,10 @@ test("App 鍵盤操作：方向鍵移動、空白鍵換面、Enter 放置", () =
   assert.match(html, /function kbEnter\(\)/);
   assert.match(html, /空白鍵換面，Enter 放置/);
 });
+
+test("重複點擊預放牌行為可切換，預設確認", () => {
+  assert.match(html, /repeatConfirm:true/);
+  assert.match(html, /flipRepeatConfirm/);
+  assert.match(html, /重複點擊預放牌：/);
+  assert.match(html, /if\(app\.repeatConfirm\)return confirmMove\(\);\s+app\.sel=\[\];/);
+});

@@ -527,7 +527,7 @@ class SheetDB{
   }
 }
 
-const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null,cursor:5,kb:false};
+const app={online:false,st:null,me:null,key:null,secret:"",db:null,side:0,sel:[],busy:false,timer:null,fail:0,last:"",cells:[],npcs:new Map(),npcTimer:null,npcToken:0,cache:null,viewPrev:null,cursor:5,kb:false,repeatConfirm:true};
 const LEVEL_LABELS={easy:"簡單",normal:"普通",hard:"困難",expert:"專家"};
 const npcLevel=name=>app.online?null:app.npcs.get(name)||null;
 const isNpcTurn=s=>!!s&&(s.status==="setup"||s.status==="playing")&&!!npcLevel(cur(s));
@@ -562,6 +562,12 @@ function togglePrev(){
   if(app.viewPrev)app.viewPrev=null;
   else if(app.cache?.prev)app.viewPrev=cloneBoard(app.cache.prev);
   else return;
+  render();
+}
+try{app.repeatConfirm=localStorage.getItem("flipRepeatConfirm")!=="0"}catch{}
+function toggleRepeat(){
+  app.repeatConfirm=!app.repeatConfirm;
+  try{localStorage.setItem("flipRepeatConfirm",app.repeatConfirm?"1":"0")}catch{}
   render();
 }
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)}
@@ -629,6 +635,8 @@ function render(){
   const prevBtn=h("button",{class:"alt",id:"bPrev"},view?"返回目前版面":"查看上一步版面");
   prevBtn.disabled=!view&&!(app.cache&&app.cache.prev);
   prevBtn.onclick=togglePrev;
+  const repeatBtn=h("button",{class:"alt",id:"bRepeat","aria-pressed":String(app.repeatConfirm)},`重複點擊預放牌：${app.repeatConfirm?"確認":"取消"}`);
+  repeatBtn.onclick=toggleRepeat;
   if(s.status==="finished"){
     ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn)));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);
@@ -643,10 +651,10 @@ function render(){
     const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:kbReady?`放置 ${coord(app.cursor)}（${app.side?"白":"黑"}）`:"請選擇空格"));
     go.disabled=!ok&&!kbReady;go.onclick=()=>kbReady&&!ok?kbEnter():confirmMove();
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":"選黑或白，點一個空格預選，再按下方按鈕或再點一次同一格確認。"):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),prevBtn);
+    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":`選黑或白，點一個空格預選，再按下方按鈕確認，或再點一次同一格${app.repeatConfirm?"確認":"取消"}。`):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),h("div",{class:"row"},prevBtn,repeatBtn));
     ctl.append(box);
   }else{
-    ctl.append(h("div",{class:"ctl"},prevBtn));
+    ctl.append(h("div",{class:"ctl"},h("div",{class:"row"},prevBtn,repeatBtn)));
   }
 }
 
@@ -658,8 +666,10 @@ function cellClick(i){
     if(at>=0)app.sel.splice(at,1);
     else{if(app.sel.length>=2)app.sel.shift();app.sel.push({idx:i,side:app.side})}
   }else{
-    if(at>=0)return confirmMove();
-    app.sel=[{idx:i,side:app.side}];
+    if(at>=0){
+      if(app.repeatConfirm)return confirmMove();
+      app.sel=[];
+    }else app.sel=[{idx:i,side:app.side}];
   }
   render();
 }
