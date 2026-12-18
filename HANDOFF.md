@@ -68,6 +68,7 @@
 - 其他檢查：擷取 `src/index.html` 的 `<script>` 以 `node --check` 通過；`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 以 `python3 -m json.tool` 解析通過；`git diff --check` 通過。
 - 建置與發布驗證（2026-12-18，`havelight-ubuntu-main`）：`npm test` 9 項全過；`npm run tauri build -- --bundles deb --ci` 產出 `flipgame_0.4.0_amd64.deb`（3,057,620 bytes，SHA-256 `39d29d14dbfb88a0dc450bae901d30a6fc0c677b18a034a6b838537028be0b1f`，`dpkg-deb` 確認 Package `flipgame`、Version `0.4.0`、Architecture `amd64`）；`npm run tauri -- android build --apk --split-per-abi --target aarch64 --ci`（`ANDROID_HOME=~/Android/Sdk`、NDK `27.2.12479018`）產出未簽章 APK，以 `~/bin/uber-apk-signer-1.3.0.jar` 以公用除錯金鑰簽章為 `flipgame-0.4.0-arm64-v8a-debugSigned.apk`（11,270,734 bytes，SHA-256 `bbab59b3f85de8ed4a53ad0e6f0edeafea126ae3533ff2ae22ab758ff83e1613`，zipalign 與 v2、v3 簽章驗證通過，`aapt` 確認 `versionName` 為 `0.4.0`）。兩檔已上傳至 `app-v0.4.0` Release，GitHub 資產 digest 與本機 SHA-256 一致。未簽章 APK 另存於 `release/flipgame-0.4.0-arm64-v8a.apk`，`.idsig` 於 `release/signed/`。
 - TUI 改版驗證（2026-12-18）：`havelight-ubuntu-main` 上 Python 3.14.4 執行 `python3 -m unittest test_game`，87 項全過；`npm test` 9 項全過。虛擬終端機（80x24，`TERM=xterm-256color`）實測 `--solo` TUI：暱稱輸入、人數與難度選單、王牌設置、落子、`q` 離開，exit 0；`--local` TUI 實測建立房間（密語遮罩輸入）與等待畫面，`q` 返回大廳再離開，exit 0。`python3 -m build --wheel --sdist --outdir release .` 產出 `flipgame-0.4.0-py3-none-any.whl`（39,628 bytes，SHA-256 `e3b3c7f5b418e7143146d4da59ce896c52725649346ec66d8f8fd2761fc53275`）與 `flipgame-0.4.0.tar.gz`（54,071 bytes，SHA-256 `2579603053618bceb68227f3c9726b1e72c3f34562ff3b555903ded24ff764d1`）；wheel 以 venv `--no-deps` 安裝後 `flipgame --version` 輸出 `flipgame 0.4.0`。
+- 文件同步（2026-12-18）：`README.md` 的 Termux 測試總數修正為 87 項（`SheetDbTest` 錯誤仍為 12 項）；`README.pdf` 以 `mdtopdf README.md`（pandoc 加 xelatex）依目前 `README.md` 重新產生；GitHub 儲存庫簡介改為「Python 終端機 TUI」，topics 以 `tui` 取代 `cli`。本次僅修正文件與儲存庫中繼資料，未重建 0.4.0 資產、未移動 `app-v0.4.0` 標籤、未修改 Release。
 - 未驗證：`.deb` 實際安裝啟動、`.apk` 真機安裝與 WebView、真實瀏覽器版面與觸控、App 0.4.0 與 0.3.0 實際連線、CSP 下連線讀寫、TUI 在 Termux 與 Windows（`windows-curses`）的實際操作、TUI 連線版對真實後端的完整對局。
 
 ## 先前完成：CLI 0.7.1 單人模式 NPC（現為終端機 TUI 版）
@@ -77,7 +78,6 @@
 
 ## 尚未完成
 - 在真實瀏覽器與手機上檢查大廳座位列版面、NPC 預覽與觸控操作；實際安裝 0.4.0 的 `.deb` 與 `.apk` 並啟動確認。
-- `README.pdf` 未依更新後的 `README.md` 重新產生。
 - 搜尋法在三至四人局沒有勝過貪婪（先前模擬：paranoid alpha-beta 三人深度 3 為 7/60 勝，深度 4 為 4/30；四人深度 2 為 13/60；max^n 三人深度 2 為 8/30、深度 3 為 0/12；隨機期望三人約 33%、四人 25%）。原因未驗證。
 - 蒙地卡羅（根節點平坦 UCB，隨機模擬）對貪婪 0 勝 10 負、0 勝 20 負，未調校，結論僅為「這版不可用」。
 - 王牌擺位（雙人，貪婪對貪婪，各 300 局，9 種擺位）：設置者勝場 112 至 139，落在誤差內，沒有優於隨機的擺位。

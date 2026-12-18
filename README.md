@@ -184,7 +184,7 @@ python -m unittest -v test_game
 node --test test_npc.mjs
 ```
 
-Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 82 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
+Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 87 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
 
 ```
 LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -m unittest -q test_game
