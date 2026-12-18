@@ -1,8 +1,9 @@
-# HANDOFF：flipgame（CLI 0.7.1 單人模式 NPC 已實作並通過測試，尚未發布；App 版 NPC 尚未開始）
+# HANDOFF：flipgame（App 0.4.0 單機模式 NPC 已實作並通過 JS 測試，尚未建置發布；CLI 0.7.1 NPC 已實作，發布狀態未確認）
 
 ## 專案
-- flipgame：4x4 翻牌桌遊。網頁版與 Tauri 2 App 共用 `src/index.html`（JS 規則），CLI 為 `flipgame/cli.py`（Python 規則），NPC 為 `flipgame/npc.py`，測試為 `test_game.py`（82 項）。JS 與 Python 兩套規則各自實作，沒有共用程式碼。
-- 版本：CLI `0.7.1`（`pyproject.toml`，由 0.6.1 升為 x.y+1.z），App `0.3.0`（`package.json` 等，未變動）。
+- flipgame：4x4 翻牌桌遊。網頁版與 Tauri 2 App 共用 `src/index.html`（JS 規則與 JS NPC），CLI 為 `flipgame/cli.py`（Python 規則），CLI NPC 為 `flipgame/npc.py`。JS 與 Python 兩套規則各自實作，沒有共用程式碼；JS NPC 移植自 `npc.py`。
+- 版本：CLI `0.7.1`（`pyproject.toml`），App `0.4.0`（`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 的 `app` 套件）。
+- 測試：Python `test_game.py` 82 項；JS `test_npc.mjs` 9 項（`node --test test_npc.mjs` 或 `npm test`）。
 - 使用者路徑 `~/gits/flipgame`，分支 `main`，儲存庫 `HaveLightII/flipgame`，環境 Termux（Android，Python 3.14）。
 - 慣例：繁體中文（台灣用語）、禁止表情符號；Git 變更以 `.patch` 交付（`git am`）；函數與變數 camelCase；先 CLI 後 App，各自升一個次版本（x.y.z -> x.y+1.z）。
 
@@ -10,55 +11,69 @@
 - 王牌：由設置者放兩張（位置與黑白面自選）；設置者的下一位先手。
 - 落子：選空格與顏色（0 黑、1 白）；四鄰（上下左右）已有的牌翻面。
 - 連線：4 列、4 行、2 條對角線；整條同色即消除並得 1 分；連線含王牌則該玩家持有該王牌（`kings_held`）。
-- 終局（`check_end_condition`）：兩張王牌皆被取走後，持王牌者為存活者。存活者 ≤ 1 人即結束；恰 2 人且分差 ≥ `DECIDE_DIFF`（= 2）即結束，否則淘汰未持王牌者並繼續。棋盤全滿則結算。
-- 勝負排序（`finalize_game`）：(分數, 持王牌數, 最後得分手數) 由大到小，前兩名完全相同則和局。
+- 終局（JS `checkEnd`／Python `check_end_condition`）：兩張王牌皆被取走後，持王牌者為存活者。存活者 ≤ 1 人即結束；恰 2 人且分差 ≥ `DECIDE`／`DECIDE_DIFF`（= 2）即結束，否則淘汰未持王牌者並繼續。棋盤全滿則結算。
+- 勝負排序（JS `finalize`／Python `finalize_game`）：(分數, 持王牌數, 最後得分手數) 由大到小，前兩名完全相同則和局。
 
-## 本次完成：CLI 0.7.1 單人模式（兩個 patch，尚未套用到使用者的儲存庫）
-- `0007-CLI-0.7.1-NPC-single-player.patch`：`flipgame/npc.py`（新增）、`flipgame/cli.py`、`test_game.py`、`README.md`、`pyproject.toml`（版本 0.7.1）。
-- `0008-HANDOFF-CLI-0.7.1-NPC.patch`：本檔。
-- 套用：`git am 0007-*.patch 0008-*.patch`。patch 只含上列檔案；沙箱內解開的壓縮檔缺少 `src-tauri/`（`git status` 顯示刪除），patch 不含這些刪除。使用者實際儲存庫是否有該目錄：未確認。
+## 本次完成：App 0.4.0 單機模式 NPC（兩個 patch，尚未套用到使用者的儲存庫）
+- 基準 commit：`63f591a`（文件：HANDOFF 記錄 CLI 0.7.1 單人模式 NPC 的實作、驗證與待辦）。沙箱實作 commit：`64f1d13`；以 `git am` 套用後 commit hash 會不同。
+- `0009-App-0.4.0-NPC.patch`：`src/index.html`、`test_npc.mjs`（新增）、`README.md`、`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`。
+- `0010-HANDOFF-App-0.4.0-NPC.patch`：本檔。
+- 套用：`git am 0009-*.patch 0010-*.patch`。上傳的壓縮檔原本缺少 `src-tauri/`，沙箱已由基準 commit 還原該目錄後才改版號；patch 不含 `src-tauri/` 的刪除或還原，只含版號變更。使用者實際儲存庫是否有該目錄：未確認。
+- 連線房間格式未改：NPC 設定只存在本機 `app.npcs`（`Map`，名稱 -> 難度），不寫入遊戲狀態、不連網、不寫檔；進入連線模式時清空。README 已註明 App 0.4.0 可與 App 0.3.0 連線對戰；實際跨版本連線未實測。
 
-### 介面（`flipgame/npc.py`，純函式，讀取現有狀態 JSON）
-- `chooseMove(state, me, level="normal", rng=None)` 回傳 `{"idx": 0-15, "side": 0|1}`；`level` 為 `easy normal hard expert`。狀態非 `playing` 或不是 `me` 的回合會拋出 `ValueError`。
-- `chooseKings(state, me, rng=None)` 回傳兩個 `{"idx", "side"}`（隨機兩格、隨機兩面）；狀態非 `setup` 或不是 `me` 的回合會拋出 `ValueError`。
-- `Sim`：內部輕量模擬器（`Sim.fromState(state)`），搜尋用；規則與 `GameManager` 一致。座位編號依 `all_players`（若無則 `players`）的順序。
-- 三人以上（座位數 > 2）時，`level` 一律被忽略，改用貪婪法。即使淘汰後只剩 2 人也維持貪婪法（遵照原定方案；改用搜尋未測試）。
+### JS NPC 介面（`src/index.html`，純函式，讀取現有狀態物件）
+- `chooseMove(state, me, level = "normal", rng = Math.random)` 回傳 `{idx: 0-15, side: 0|1}`；`level` 為 `easy normal hard expert`。狀態非 `playing`、不是 `me` 的回合、難度未知或無空格時拋出 `Error`。不改動傳入的 `state`。
+- `chooseMoveAsync(state, me, level = "normal", rng = Math.random)` 回傳值與 `chooseMove` 相同，但搜尋分段讓出事件迴圈；介面流程使用此版。
+- `chooseKings(state, me, rng = Math.random)` 回傳兩個 `{idx, side}`（隨機兩格、隨機兩面）；狀態非 `setup` 或不是 `me` 的回合時拋出 `Error`。
+- `rng` 為回傳 [0, 1) 的函數，預設 `Math.random`，與 Python 版 `rng` 物件介面不同；測試以固定種子函數注入。
+- `Sim`：內部輕量模擬器（`Sim.fromState(state)`），搜尋用；規則與 `src/index.html` 的 `playTurn`／`placeKings` 一致。座位編號依 `all_players`（若無或為空陣列則 `players`）的順序。
+- 三人以上（座位數 > 2）時，`level` 一律被忽略，改用貪婪法。即使淘汰後只剩 2 人也維持貪婪法，與 CLI 版相同。
 
-### 演算法
+### 演算法（與 `flipgame/npc.py` 相同常數）
 - 評估 $h = 10\,(s_{me}-s_{opp}) + 6\,(k_{me}-k_{opp})$，對手取 (分數, 王牌數) 最高者；終局贏 +1000、輸 −1000、和局 0（`winner` 為空也算 0）。
-- 簡單：`EASY_RANDOM_RATE = 0.35` 機率隨機落子，其餘貪婪。0.35 為自行設定，只量過自我對戰（見下表），未以真人調整；0.2 與 0.5 的量測：簡單對普通各 100 局為 11 勝 77 負 12 和、4 勝 93 負 3 和。
+- 簡單：`EASY_RANDOM_RATE = 0.35` 機率隨機落子，其餘貪婪。0.35 為自行設定，未以真人調整。
 - 普通：貪婪（一步前瞻，扣除對手下一步最大威脅 `opponentThreat`，雜訊 0.5）。
 - 困難：alpha-beta 深度 3；專家：深度 4（雜訊 0.1，根節點視窗 0.2）。
+- 非阻塞實作：`greedyMove`／`alphaBeta`／`searchMove`／`chooseMoveGen` 為 generator，運算累計約 6 ms 後 `yield`；`chooseMove` 同步驅動 generator，`chooseMoveAsync` 以 `setTimeout(..., 0)` 逐段驅動。未使用 Web Worker，未修改 Tauri CSP。
 
-### CLI 介面
-- 新增 `--solo`（離線，不建資料庫、不檢查 cryptography）；連線版大廳新增選項「3. 單人模式 (對戰 NPC)」。
-- 單人模式：輸入暱稱、人數（2 至 4，其餘座位為 NPC，名稱 `NPC` 或 `NPC1`…；與暱稱相同時加 `*`）；2 人時選難度（1 簡單、2 普通、3 困難、4 專家，預設 2），3 至 4 人固定普通。
-- 狀態存於記憶體 `MemoryDB`（`GameManager.solo = True`，畫面以「單人模式」取代「密語」）。NPC 每步等待 `random.uniform(0.4, 0.8)` 秒。結束後 `r` 重新開始、`q` 離開；EOF 與 Ctrl+C 皆離開。
-- `gameLoop` 的提示文字抽成 `statusHint(state, name)`，連線版與單人模式共用，輸出不變。
-- 新增 `readLine`（EOF 轉為 `KeyboardInterrupt`）、`askName`、`askSoloOptions`、`startSolo`、`npcAct`、`soloLoop`、`runSolo`、`SOLO_CHOICE`、`LEVEL_LABELS`。
+### App／網頁介面
+- 本機大廳改名「單機模式」：每個座位一列，含名稱輸入（`.ln`）、類型選擇（`.lt`：玩家／NPC）、難度選擇（`.ll`：簡單／普通／困難／專家）。預設座位 1 為玩家，座位 2 至 4 為普通 NPC；預設 2 人即玩家對普通 NPC。
+- 全部座位設為玩家即原熱座模式；全部設為 NPC 可觀戰，結束後仍需手動按「再來一局」。名稱可自訂；NPC 未填名稱時依序自動命名 `NPC`、`NPC1`、`NPC2`，並避開已用名稱；重複名稱仍顯示「玩家名稱不可重複」。
+- 2 人時 NPC 難度可選；3 至 4 人時難度選擇停用，實際一律普通，大廳顯示說明文字。切回 2 人時保留先前選的難度。
+- NPC 回合：棋盤與控制區停用，橫幅顯示「（NPC）思考中...」或「（NPC）設置王牌中...」，玩家列表標示 `(NPC・難度)`。等待 `400 + Math.random() * 400` ms 後運算，選定後以 ghost 預覽 320 ms 再確認；王牌設置同樣預覽兩格。鍵盤 Enter／Escape 在 NPC 回合不作用。
+- 取消機制：`app.npcToken` 與狀態物件身分檢查；回首頁（`leave`）或進入新局（`enter`）會清除計時器並使進行中的 NPC 運算失效。結束後「再來一局」保留各座位玩家／NPC 與難度（`resetState` 只重置狀態，`app.npcs` 不變）。
+- `package.json` 新增 `"test": "node --test test_npc.mjs"`。
 
-### 驗證結果（沙箱：Python 3.13.18，單 CPU 份額，非 Termux）
-- `python3 -m unittest test_game < /dev/null`：82 項全過（原 56 項 + 新增 26 項），約 12 秒。沙箱前景執行未重新導向 stdin 時會卡住（原 56 項在改動前即如此）；原因未查明。
-- `Sim` 與 `GameManager` 差異測試：2、3、4 人各 60 局隨機對局（70% 貪婪、30% 隨機），每步比對盤面、分數、王牌、最後得分、玩家順序、輪次、終局與勝者。涵蓋：棋盤全滿結束 12／14／13 局、和局 3／3／3 局、淘汰發生 0／28／31 局（2 人不會淘汰）。改壞 `DECIDE_DIFF`、`last` 記錄、淘汰後 `players` 更新三種變異，測試皆會失敗。因此先前 HANDOFF 的疑慮「`sim.py` 與 `cli.py` 一致性未交叉驗證」，對 `npc.Sim` 已解決；`sim.py` 本身仍未交叉驗證。
-- 實際執行 `python3 -m flipgame --solo`（管線輸入）可進入遊戲、NPC 落子，EOF 乾淨離開。
-- `pip wheel . --no-build-isolation` 可建出 `flipgame-0.7.1-py3-none-any.whl`，內含 `npc.py`；wheel 未納入交付。
-- 自我對戰（經 `chooseMove` 與 `GameManager`，2 人，座位輪流，隨機王牌，上限 120 手）：
+### 驗證結果（沙箱：Node.js v24.22.1、Python 3.12.3，1.5 CPU 份額，非 Termux、非真機）
+- `node --test test_npc.mjs`：9 項全過，約 6.6 秒。涵蓋 `chooseKings` 合法性與回合檢查、四種難度合法落子且不改狀態、簡單隨機率命中、三至四人難度視為普通、`chooseMoveAsync` 與同步版同種子同結果且運算中 timer 能觸發、大廳座位控制項與預設值、App 版號五處一致。
+- `Sim` 與 `index.html` 規則差異測試（在 `test_npc.mjs` 內）：以 `vm` 擷取 `src/index.html` 中 `const LINES=` 至 `const utf8=` 的區段執行；2、3、4 人各 40 局隨機對局（70% 普通 NPC、30% 隨機），每步比對盤面、王牌、分數、持有王牌、最後得分、玩家順序、輪次、終局與勝者。結果：120 局全結束、和局 2 局、淘汰發生 35 局、棋盤全滿結束 19 局、未結束 0 局。把 `Sim.checkEnd` 的 `>= DECIDE` 改壞為 `> DECIDE` 後，該測試會失敗（變異檢查通過，改壞處已還原）。
+- 強度測試（在 `test_npc.mjs` 內，2 人、座位輪流、隨機王牌、上限 200 手）：普通對隨機 30 局為 30 勝 0 負 0 和；困難對普通 20 局為 18 勝 1 負 1 和；專家對普通 10 局為 9 勝 0 負 1 和。
+- 額外自我對戰（沙箱腳本 `/tmp/probe.mjs`，不在版本庫內；2 人、座位輪流、隨機王牌、上限 200 手）：
 
 | 對戰 | 局數 | 前者勝 | 後者勝 | 和局 | 未結束 |
 | --- | --- | --- | --- | --- | --- |
-| 普通 對 隨機 | 100 | 99 | 0 | 1 | 0 |
-| 簡單 對 普通 | 100 | 6 | 90 | 4 | 0 |
-| 簡單 對 隨機 | 100 | 94 | 4 | 2 | 0 |
-| 困難 對 普通 | 200 | 172 | 19 | 6 | 3 |
-| 專家 對 普通 | 100 | 79 | 9 | 11 | 1 |
-| 專家 對 困難 | 60 | 46 | 5 | 8 | 1 |
+| 普通 對 隨機 | 50 | 50 | 0 | 0 | 0 |
+| 簡單 對 普通 | 50 | 3 | 46 | 1 | 0 |
+| 困難 對 普通 | 50 | 46 | 2 | 2 | 0 |
+| 專家 對 普通 | 30 | 25 | 1 | 4 | 0 |
+| 專家 對 困難 | 30 | 24 | 3 | 2 | 1 |
 
-- 每步耗時（沙箱）：困難平均 2.4 ms、最大 17.7 ms；專家平均 16 至 18 ms、95 百分位約 75 ms、最大約 200 ms。Termux 實際速度未測。
+- 每步耗時（沙箱同步 `chooseMove`，隨機王牌後再隨機走 8 手的局面各 30 個）：簡單平均 0.66 ms、最大 5.2 ms；普通平均 0.32 ms、最大 1.1 ms；困難平均 2.4 ms、最大 6.4 ms；專家平均 15.8 ms、最大 78.3 ms。專家在王牌剛設置、棋盤近空時較慢：10 個種子的第一手同步耗時約 54 至 143 ms；介面使用 `chooseMoveAsync` 分段執行，測試確認運算中事件迴圈可處理 timer。手機與 Tauri WebView 實際速度未測。
+- 介面流程以 DOM stub 腳本驗證（沙箱 `/tmp/ui_harness.mjs`，不在版本庫內）：預設 2 人開始、NPC 設置王牌、玩家落子後 NPC 回應、4 人時難度停用且自動命名 `NPC`／`NPC1`／`NPC2`、全 NPC 觀戰可推進、回首頁取消。未以真實瀏覽器驗證版面與觸控。
+- Python 測試：`python3 -m unittest test_game < /dev/null` 共 82 項，70 項通過、12 項 `SheetDbTest` 因沙箱未安裝 `cryptography` 而錯誤（與本次改動無關，Python 程式未修改）；`LogicTest`、`NpcRulesTest`、`NpcChoiceTest`、`SoloModeTest` 合計 32 項全過。
+- 其他檢查：擷取 `src/index.html` 的 `<script>` 以 `node --check` 通過；`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 以 `python3 -m json.tool` 解析通過；`git diff --check` 通過。
+- 未驗證：Tauri 桌面／Android 建置（沙箱無 Rust 工具鏈，`node_modules/` 不存在，未執行 `npm ci`）、真機 WebView、真實瀏覽器版面、App 0.4.0 與 0.3.0 實際連線、CSP 下連線讀寫。
+
+## 先前完成：CLI 0.7.1 單人模式 NPC
+- `flipgame/npc.py`：`chooseMove(state, me, level="normal", rng=None)`、`chooseKings(state, me, rng=None)`、`Sim`；難度與演算法同上，三人以上一律貪婪。
+- CLI：`--solo` 與連線版大廳選項「3. 單人模式 (對戰 NPC)」；輸入暱稱、人數（2 至 4，其餘座位為 NPC）；2 人選難度，3 至 4 人固定普通；狀態存於記憶體 `MemoryDB`；NPC 每步等待 `random.uniform(0.4, 0.8)` 秒；結束後 `r` 重新開始、`q` 離開。
+- 先前驗證（沙箱 Python 3.13.18）：`test_game.py` 82 項全過；`Sim` 與 `GameManager` 差異測試 2、3、4 人各 60 局逐步比對通過；自我對戰與耗時數字見 `README.md` 的 CLI 單人模式一節。
 
 ## 尚未完成
-- 發布 CLI 0.7.1：建 wheel（`dist/` 仍為 0.6.1）、標籤 `cli-v0.7.1`、GitHub Release；`README.pdf` 未重新產生。以上皆未做。
-- App 版（網頁與 Tauri）NPC：尚未開始，目標 App `0.3.0 -> 0.4.0`。已接受的方案：JS 端寫一份 `chooseMove(state, me, level)` 與 `chooseKings(state, me)`（輸入輸出與 `npc.py` 相同）；網頁版熱座大廳（`src/index.html`，`.ln` 輸入列）每個座位加「玩家／NPC」與難度；NPC 回合延遲 400 至 800 ms，運算不得阻塞介面；單人模式僅限本機，不走線上房間。移植時以 `npc.py` 為參考實作；JS 與 `index.html` 規則的一致性測試方法未決定。`src/index.html` 本次未閱讀。
-- 搜尋法在三至四人局沒有勝過貪婪（模擬結果：paranoid alpha-beta 三人深度 3 為 7/60 勝，深度 4 為 4/30；四人深度 2 為 13/60；max^n 三人深度 2 為 8/30、深度 3 為 0/12；隨機期望三人約 33%、四人 25%）。原因未驗證。
+- 套用本次兩個 patch 至使用者儲存庫，並在真實瀏覽器與手機上檢查大廳座位列版面、NPC 預覽與觸控操作。
+- 建置與發布 App 0.4.0：`npm ci`、`npm run tauri build`、Android 建置（`tauri android init` 後覆蓋 `android/MainActivity.kt`、`tauri icon app-icon.svg`、`tauri android build`）、產生 `.deb`／`.apk`、GitHub Release；標籤命名未確認。`README.md` 下載表仍為 App 0.3.0 預建檔，已註明 0.4.0 尚未建置發布。`README.pdf` 未重新產生。
+- 發布 CLI 0.7.1：建 wheel（`dist/` 仍為 0.6.1）、標籤 `cli-v0.7.1`、GitHub Release；是否已發布未確認（`README.md` 下載表已列 `flipgame-0.7.1-py3-none-any.whl`）。
+- 搜尋法在三至四人局沒有勝過貪婪（先前模擬：paranoid alpha-beta 三人深度 3 為 7/60 勝，深度 4 為 4/30；四人深度 2 為 13/60；max^n 三人深度 2 為 8/30、深度 3 為 0/12；隨機期望三人約 33%、四人 25%）。原因未驗證。
 - 蒙地卡羅（根節點平坦 UCB，隨機模擬）對貪婪 0 勝 10 負、0 勝 20 負，未調校，結論僅為「這版不可用」。
 - 王牌擺位（雙人，貪婪對貪婪，各 300 局，9 種擺位）：設置者勝場 112 至 139，落在誤差內，沒有優於隨機的擺位。
 
@@ -68,7 +83,10 @@
 - `notes.md`（Release 說明）未納入版本控制，是否納入未確認。
 - `pyproject.toml` 的 `project.license` 為 TOML 表格，2027-02-18 後 setuptools 將不再支援；尚未修改。
 - Termux 上直接匯入 cryptography 或 `python -m unittest` 不會自動預載；Termux 測試需手動預載 libpython 才能全過（`SheetDbTest` 12 項依賴 cryptography，NPC 相關測試不依賴）。
+- 沙箱前景執行 Python 測試未重新導向 stdin 時曾卡住；原因未查明。本次以 `< /dev/null` 執行。
 
 ## 重現實驗
-- `npcExp/exp.py`、`exp2.py`、`exp3.py`（版本庫內）使用專案根目錄的 `sim.py`（Python 規則重寫，非 `cli.py`），須與 `sim.py` 放同一資料夾執行。單一指令在沙箱有 300 秒上限。
-- 本次自我對戰量測腳本在沙箱 `/tmp/h/match.py`，不在版本庫內：以 `chooseMove` 與 `GameManager`（`MemoryDB`）對戰，用法 `python3 match.py <策略> <策略> <局數>`，策略為 `rand`、`easy`（或 `easy0.2` 指定隨機率）、`normal`、`hard`、`expert`。
+- JS 測試：`node --test test_npc.mjs`。擷取方法：讀取 `src/index.html`，取 `const LINES=` 至 `const utf8=` 的文字，以 Node `vm` 在注入 `DECIDE`（由檔案正則讀取）、`performance`、`setTimeout` 的 context 中執行，再匯出 `cur`、`newState`、`joinState`、`placeKings`、`playTurn`、`Sim`、`chooseMove`、`chooseMoveAsync`、`chooseKings`。
+- 本次自我對戰與耗時腳本在沙箱 `/tmp/probe.mjs`、介面 stub 腳本在 `/tmp/ui_harness.mjs`，皆不在版本庫內；種子與局面產生方式：mulberry32 類固定種子 rng、隨機設置者、`chooseKings` 隨機王牌、座位輪流。
+- `npcExp/exp.py`、`exp2.py`、`exp3.py`（版本庫內）使用專案根目錄的 `sim.py`（Python 規則重寫，非 `cli.py`），須與 `sim.py` 放同一資料夾執行。`sim.py` 本身仍未與 `cli.py` 交叉驗證。
+- CLI 自我對戰量測腳本曾在先前沙箱 `/tmp/h/match.py`，不在版本庫內：以 `chooseMove` 與 `GameManager`（`MemoryDB`）對戰，用法 `python3 match.py <策略> <策略> <局數>`，策略為 `rand`、`easy`（或 `easy0.2` 指定隨機率）、`normal`、`hard`、`expert`。
