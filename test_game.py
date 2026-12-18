@@ -7,6 +7,7 @@ import os
 import random
 import tempfile
 import threading
+import types
 import unittest
 import urllib.parse
 from unittest import mock
@@ -849,6 +850,103 @@ class NpcChoiceTest(unittest.TestCase):
     def testChooseKingsRejectsPlayingState(self):
         with self.assertRaises(ValueError):
             npc.chooseKings(playingState({}), "A")
+
+
+class TuiTest(unittest.TestCase):
+    def makeTui(self, keys=()):
+        class FakeScreen:
+            def __init__(self):
+                self.keys = list(keys)
+                self.texts = []
+
+            def getmaxyx(self):
+                return 24, 80
+
+            def addstr(self, y, x, text, attr=0):
+                self.texts.append(text)
+
+            def erase(self):
+                pass
+
+            def refresh(self):
+                pass
+
+            def timeout(self, ms):
+                pass
+
+            def keypad(self, enabled):
+                pass
+
+            def move(self, y, x):
+                pass
+
+            def get_wch(self):
+                return self.keys.pop(0)
+
+        fakeCurses = types.SimpleNamespace(
+            error=type("FakeCursesError", (Exception,), {}),
+            A_BOLD=1, A_DIM=2, A_REVERSE=4,
+            KEY_UP=259, KEY_DOWN=258, KEY_LEFT=260, KEY_RIGHT=261,
+            KEY_ENTER=343, KEY_BACKSPACE=263,
+            color_pair=lambda pair: pair << 8,
+            curs_set=lambda visibility: None,
+        )
+        screen = FakeScreen()
+        return main.FlipTui(screen, fakeCurses), screen
+
+    def testVersionUnifiedWithApp(self):
+        self.assertEqual(main.__version__, "0.4.0")
+        with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
+            main.parseArgs(["--version"])
+        self.assertEqual(caught.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.4.0")
+
+    def testTextFlagAndTtyDetection(self):
+        self.assertTrue(main.parseArgs(["--text"]).text)
+        tty = mock.Mock()
+        tty.isatty.return_value = True
+        tty.fileno.return_value = 1
+        with mock.patch.object(main.sys, "stdin", tty), mock.patch.object(main.sys, "stdout", tty), \
+                mock.patch.dict(os.environ, {"TERM": "xterm"}), \
+                mock.patch.object(main, "cursesAvailable", return_value=True):
+            self.assertTrue(main.useTui(main.parseArgs([])))
+            self.assertFalse(main.useTui(main.parseArgs(["--text"])))
+        with mock.patch.object(main.sys, "stdout", io.StringIO()):
+            self.assertFalse(main.useTui(main.parseArgs([])))
+
+    def testTextWidthWrapAndCursor(self):
+        self.assertEqual(main.textWidth("翻牌A"), 5)
+        self.assertEqual(main.wrapText("翻牌桌遊", 4), ["翻牌", "桌遊"])
+        self.assertEqual(main.moveCursor(5, "up"), 1)
+        self.assertEqual(main.moveCursor(5, "down"), 9)
+        self.assertEqual(main.moveCursor(0, "left"), 0)
+        self.assertEqual(main.moveCursor(15, "right"), 15)
+        gm, _ = main.startSolo("我", 2)
+        state = gm.get_state()
+        state["board"][0] = {"side": 0, "king": False}
+        self.assertEqual(main.firstEmptyIndex(state, 0), 1)
+
+    def testMenuAndTextInput(self):
+        tui, _ = self.makeTui(["j", "\n"])
+        self.assertEqual(tui.menu("選單", ["甲", "乙"]), 1)
+        tui, _ = self.makeTui(["小", "明", "\n"])
+        self.assertEqual(tui.textInput("暱稱", "暱稱："), "小明")
+        tui, screen = self.makeTui(["a", "b", "\n"])
+        self.assertEqual(tui.textInput("房間", "密語：", secret=True), "ab")
+        self.assertNotIn("密語：ab", "".join(screen.texts))
+
+    def testDrawGameRendersBoardAndPlayers(self):
+        gm, names = main.startSolo("我", 2)
+        state = gm.get_state()
+        state["turn_index"] = state["players"].index("我")
+        tui, screen = self.makeTui()
+        tui.drawGame(gm, state, "我", "單人模式", 5, 1, [(5, 1)], "")
+        rendered = "".join(screen.texts)
+        self.assertIn("單人模式", rendered)
+        self.assertIn("我", rendered)
+        self.assertIn("NPC", rendered)
+        self.assertIn("B2 白□", rendered)
+        self.assertIn("Enter 選定王牌", rendered)
 
 
 class SoloModeTest(unittest.TestCase):

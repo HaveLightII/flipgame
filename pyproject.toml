@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flipgame"
-version = "0.7.1"
-description = "雲端翻牌桌遊（終端機 CLI）"
+dynamic = ["version"]
+description = "雲端翻牌桌遊（終端機 TUI）"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "HaveLightII" }]
@@ -17,3 +17,6 @@ flipgame = "flipgame.cli:main"
 
 [tool.setuptools]
 packages = ["flipgame"]
+
+[tool.setuptools.dynamic]
+version = { attr = "flipgame.__version__" }

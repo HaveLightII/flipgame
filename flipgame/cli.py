@@ -15,7 +15,7 @@ import time
 import unicodedata
 import uuid
 
-from flipgame import npc
+from flipgame import __version__, npc
 
 # --- 資料庫後端 ---
 
@@ -764,6 +764,8 @@ def parseArgs(argv):
     parser.add_argument("--sheet-name", help="即時讀取的分頁名稱（亦可用環境變數 FLIP_SHEET_NAME），未指定時讀取第一個分頁")
     parser.add_argument("--no-live", action="store_true", help="停用即時讀取，只用公開 CSV")
     parser.add_argument("--solo", action="store_true", help="單人模式：離線對戰 NPC，不使用資料庫")
+    parser.add_argument("--text", action="store_true", help="使用文字介面，不啟動 TUI")
+    parser.add_argument("--version", action="version", version=f"flipgame {__version__}")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)
@@ -973,6 +975,458 @@ def askName():
     return readLine("請輸入你的暱稱: ").strip() or f"Player{random.randint(100, 999)}"
 
 
+# --- TUI（curses）---
+
+def textWidth(text):
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in str(text))
+
+
+def wrapText(text, width):
+    lines, line, used = [], "", 0
+    for ch in str(text):
+        if ch == "\n":
+            lines.append(line)
+            line, used = "", 0
+            continue
+        charWidth = textWidth(ch)
+        if used + charWidth > width and line:
+            lines.append(line)
+            line, used = "", 0
+        line += ch
+        used += charWidth
+    if line or not lines:
+        lines.append(line)
+    return lines
+
+
+def moveCursor(index, direction):
+    row, col = divmod(index, GRID_SIZE)
+    if direction == "up":
+        row = max(0, row - 1)
+    elif direction == "down":
+        row = min(GRID_SIZE - 1, row + 1)
+    elif direction == "left":
+        col = max(0, col - 1)
+    elif direction == "right":
+        col = min(GRID_SIZE - 1, col + 1)
+    return row * GRID_SIZE + col
+
+
+def firstEmptyIndex(state, start=0):
+    for offset in range(TOTAL_CELLS):
+        index = (start + offset) % TOTAL_CELLS
+        if state["board"][index] is None:
+            return index
+    return start
+
+
+class FlipTui:
+    """curses 互動介面；遊戲邏輯沿用 GameManager 與 npc，房間格式不變"""
+
+    def __init__(self, screen, cursesModule):
+        self.screen = screen
+        self.curses = cursesModule
+
+    def colorAttr(self, pair):
+        try:
+            return self.curses.color_pair(pair)
+        except Exception:
+            return 0
+
+    def drawText(self, y, x, text, attr=0):
+        height, width = self.screen.getmaxyx()
+        if y < 0 or y >= height or x < 0 or x >= width:
+            return
+        available = width - x - (1 if y == height - 1 else 0)
+        clipped, used = "", 0
+        for ch in str(text):
+            charWidth = textWidth(ch)
+            if used + charWidth > available:
+                break
+            clipped += ch
+            used += charWidth
+        try:
+            self.screen.addstr(y, x, clipped, attr)
+        except self.curses.error:
+            pass
+
+    def drawHeader(self, title):
+        height, width = self.screen.getmaxyx()
+        self.screen.erase()
+        self.drawText(0, 2, f"翻牌桌遊 v{__version__}", self.curses.A_BOLD | self.colorAttr(1))
+        self.drawText(1, 2, title, self.curses.A_BOLD)
+        self.drawText(2, 2, "─" * max(0, min(width - 4, 64)), self.curses.A_DIM)
+        return height, width
+
+    def drawFooter(self, text):
+        height, _ = self.screen.getmaxyx()
+        self.drawText(height - 1, 2, text, self.curses.A_DIM)
+
+    def readKey(self, timeoutMs=-1):
+        self.screen.timeout(timeoutMs)
+        try:
+            return self.screen.get_wch()
+        except self.curses.error:
+            return None
+
+    def isEnter(self, key):
+        return key in ("\n", "\r", 10, 13, getattr(self.curses, "KEY_ENTER", 343))
+
+    def isEscape(self, key):
+        return key in ("\x1b", 27)
+
+    def isBackspace(self, key):
+        return key in ("\x7f", "\b", 127, 8, getattr(self.curses, "KEY_BACKSPACE", 263))
+
+    def keyDirection(self, key):
+        directions = {
+            getattr(self.curses, "KEY_UP", 259): "up",
+            getattr(self.curses, "KEY_DOWN", 258): "down",
+            getattr(self.curses, "KEY_LEFT", 260): "left",
+            getattr(self.curses, "KEY_RIGHT", 261): "right",
+            "k": "up", "j": "down", "h": "left", "l": "right",
+        }
+        return directions.get(key)
+
+    def menu(self, title, options):
+        selected = 0
+        while True:
+            self.drawHeader(title)
+            for i, option in enumerate(options):
+                attr = self.curses.A_REVERSE if i == selected else 0
+                self.drawText(4 + i * 2, 4, f" {i + 1}. {option} ", attr)
+            self.drawFooter("方向鍵或 j/k 選擇，Enter 確認，數字鍵直選，q 返回")
+            self.screen.refresh()
+            key = self.readKey()
+            if key in ("q", "Q") or self.isEscape(key):
+                return None
+            if self.isEnter(key):
+                return selected
+            if isinstance(key, str) and key.isdigit() and 1 <= int(key) <= len(options):
+                return int(key) - 1
+            direction = self.keyDirection(key)
+            if direction == "up":
+                selected = (selected - 1) % len(options)
+            elif direction == "down":
+                selected = (selected + 1) % len(options)
+
+    def textInput(self, title, prompt, secret=False):
+        value, showSecret = "", False
+        try:
+            self.curses.curs_set(1)
+            while True:
+                _, width = self.drawHeader(title)
+                display = value if showSecret or not secret else "*" * len(value)
+                field = prompt + display
+                while textWidth(field) > width - 6 and display:
+                    display = display[1:]
+                    field = prompt + "…" + display
+                self.drawText(4, 4, field)
+                hint = "Enter 確認，Esc 取消"
+                if secret:
+                    hint += "，Tab 顯示／隱藏密語"
+                self.drawFooter(hint)
+                try:
+                    self.screen.move(4, 4 + textWidth(field))
+                except self.curses.error:
+                    pass
+                self.screen.refresh()
+                key = self.readKey()
+                if self.isEnter(key):
+                    return value
+                if self.isEscape(key):
+                    return None
+                if key == "\t" and secret:
+                    showSecret = not showSecret
+                elif self.isBackspace(key):
+                    value = value[:-1]
+                elif isinstance(key, str) and len(key) == 1 and key >= " ":
+                    value += key
+        finally:
+            try:
+                self.curses.curs_set(0)
+            except self.curses.error:
+                pass
+
+    def message(self, title, text):
+        self.drawHeader(title)
+        y = 4
+        _, width = self.screen.getmaxyx()
+        for line in wrapText(text, max(10, width - 6)):
+            self.drawText(y, 4, line)
+            y += 1
+        self.drawFooter("按任意鍵繼續")
+        self.screen.refresh()
+        self.readKey()
+
+    def connecting(self, text="連線中，請稍候…"):
+        self.drawHeader(text)
+        self.screen.refresh()
+
+    def drawGame(self, gm, state, name, roomLabel, cursorIndex, side, selectedKings, message):
+        height, width = self.screen.getmaxyx()
+        self.screen.erase()
+        myTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
+        self.drawText(0, 2, f"翻牌桌遊 v{__version__} | {roomLabel} | 我是：{name}",
+                      self.curses.A_BOLD | self.colorAttr(1))
+        boardTop, boardLeft, cellWidth, cellHeight = 3, 5, 6, 3
+        for col in range(GRID_SIZE):
+            self.drawText(boardTop - 1, boardLeft + col * cellWidth + 2, chr(ord("A") + col), self.curses.A_DIM)
+        selectedMap = dict(selectedKings)
+        for index, cell in enumerate(state["board"]):
+            row, col = divmod(index, GRID_SIZE)
+            y, x = boardTop + row * cellHeight, boardLeft + col * cellWidth
+            if col == 0:
+                self.drawText(y + 1, boardLeft - 3, str(row + 1), self.curses.A_DIM)
+            isKing = bool(cell and cell.get("king")) or index in selectedMap
+            if cell is not None:
+                symbol = SYMBOL_SIDE_1 if cell["side"] == 1 else SYMBOL_SIDE_0
+            elif index in selectedMap:
+                symbol = SYMBOL_SIDE_1 if selectedMap[index] == 1 else SYMBOL_SIDE_0
+            elif myTurn and index == cursorIndex:
+                symbol = SYMBOL_SIDE_1 if side == 1 else SYMBOL_SIDE_0
+            else:
+                symbol = "·"
+            label = symbol + ("王" if isKing else "")
+            attr = 0
+            if index == cursorIndex and myTurn:
+                attr |= self.curses.A_REVERSE
+            if isKing:
+                attr |= self.curses.A_BOLD | self.colorAttr(2)
+            elif cell is None and index == cursorIndex and myTurn:
+                attr |= self.curses.A_DIM
+            for dy in range(cellHeight):
+                self.drawText(y + dy, x, " " * cellWidth, attr if index == cursorIndex and myTurn else 0)
+            self.drawText(y + 1, x + max(0, (cellWidth - textWidth(label)) // 2), label, attr)
+
+        infoLeft = boardLeft + GRID_SIZE * cellWidth + 3 if width >= 74 else 2
+        infoTop = boardTop - 1 if width >= 74 else boardTop + GRID_SIZE * cellHeight + 1
+        infoWidth = max(16, width - infoLeft - 2)
+        lines = []
+        hint = statusHint(state, name).strip()
+        lines.extend((line, self.curses.A_BOLD) for line in wrapText(hint, infoWidth))
+        lines.extend((line, 0) for line in wrapText(f"訊息：{state['msg']}", infoWidth))
+        kingsOnBoard = [f"{index_to_coords(i)}({'白' if c['side'] == 1 else '黑'})"
+                        for i, c in enumerate(state["board"]) if c and c.get("king")]
+        lines.append((f"王牌：{', '.join(kingsOnBoard) if kingsOnBoard else '（無）'}", 0))
+        lines.append(("", 0))
+        turn = currentPlayer(state)
+        for player in state["players"]:
+            marker = ">" if player == turn else " "
+            kings = state["kings_held"].get(player, 0)
+            lines.append((f"{marker} {player}：{state['scores'].get(player, 0)} 分"
+                          + (f" 王x{kings}" if kings else ""), self.curses.A_BOLD if player == turn else 0))
+        if myTurn:
+            sideText = "白□" if side == 1 else "黑■"
+            lines.append(("", 0))
+            lines.append((f"目前選擇：{index_to_coords(cursorIndex)} {sideText}", self.colorAttr(4)))
+        for i, (line, attr) in enumerate(lines):
+            if infoTop + i < height - 2:
+                self.drawText(infoTop + i, infoLeft, line, attr)
+        if message:
+            self.drawText(height - 2, 2, message, self.colorAttr(3))
+        if state["status"] == "finished":
+            footer = "r 重新開始，q 返回"
+        elif myTurn and state["status"] == "setup":
+            footer = "方向鍵／hjkl 移動，b 黑，w 白，空白鍵切換，Enter 選定王牌，q 返回"
+        elif myTurn:
+            footer = "方向鍵／hjkl 移動，b 黑，w 白，空白鍵切換，Enter 落子，q 返回"
+        else:
+            footer = "等待中，畫面會自動更新，q 返回"
+        self.drawFooter(footer)
+        self.screen.refresh()
+
+    def gameLoop(self, gm, name, roomLabel, npcList=(), level="normal"):
+        cursorIndex, side, selectedKings, message = 5, 0, [], ""
+        state, failures, nextPoll, npcReadyAt, lastTurnKey = None, 0, 0, None, None
+        while True:
+            now = time.monotonic()
+            if state is None or npcList or now >= nextPoll:
+                try:
+                    newState = gm.get_state()
+                except DBError as e:
+                    newState, message = None, f"連線異常：{e}"
+                if newState:
+                    state, failures = newState, 0
+                else:
+                    failures += 1
+                    if failures >= MAX_FAILURES:
+                        self.message(roomLabel, message or "無法讀取房間資料，可能已被刪除。")
+                        return
+                nextPoll = now + POLL_SECONDS
+            if state is None:
+                self.connecting()
+                if self.readKey(200) in ("q", "Q"):
+                    return
+                continue
+
+            turnKey = (state["status"], state["moves"], state["turn_index"], len(state["players"]))
+            myTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
+            if turnKey != lastTurnKey:
+                lastTurnKey = turnKey
+                if myTurn:
+                    cursorIndex = firstEmptyIndex(state, cursorIndex)
+                    if state["status"] == "setup":
+                        selectedKings = []
+            self.drawGame(gm, state, name, roomLabel, cursorIndex, side, selectedKings, message)
+            cur = currentPlayer(state)
+
+            if state["status"] == "finished":
+                key = self.readKey(200)
+                if key in ("q", "Q") or self.isEscape(key):
+                    return
+                if isinstance(key, str) and key.lower() == "r":
+                    try:
+                        gm.reset_game()
+                        message, nextPoll = "", 0
+                    except DBError as e:
+                        message = f"重新開始失敗：{e}"
+                continue
+
+            if npcList and cur in npcList and state["status"] in ("setup", "playing"):
+                if npcReadyAt is None:
+                    npcReadyAt = now + random.uniform(0.4, 0.8)
+                key = self.readKey(50)
+                if key in ("q", "Q") or self.isEscape(key):
+                    return
+                if time.monotonic() >= npcReadyAt:
+                    success, msg = npcAct(gm, state, cur, level)
+                    message = "" if success else f"錯誤：{msg}"
+                    npcReadyAt = None
+                continue
+
+            key = self.readKey(200 if not myTurn else 500)
+            if key is None:
+                continue
+            if key in ("q", "Q") or self.isEscape(key):
+                if selectedKings:
+                    selectedKings, message = [], ""
+                    continue
+                return
+            if not myTurn:
+                continue
+            direction = self.keyDirection(key)
+            if direction:
+                cursorIndex = moveCursor(cursorIndex, direction)
+            elif key in ("b", "B"):
+                side = 0
+            elif key in ("w", "W"):
+                side = 1
+            elif key == " ":
+                side = 1 - side
+            elif self.isEnter(key):
+                if state["board"][cursorIndex] is not None:
+                    message = "此位置已有牌，請選空格。"
+                    continue
+                try:
+                    if state["status"] == "setup":
+                        if any(index == cursorIndex for index, _ in selectedKings):
+                            message = "兩張王牌位置不能相同。"
+                            continue
+                        selectedKings.append((cursorIndex, side))
+                        if len(selectedKings) < 2:
+                            message = (f"已選定王牌 1：{index_to_coords(cursorIndex)} "
+                                       f"{'白' if side else '黑'}，請選第二張。")
+                            cursorIndex = firstEmptyIndex(state, cursorIndex + 1)
+                            continue
+                        inputs = [f"{index_to_coords(i)} {s}" for i, s in selectedKings]
+                        selectedKings = []
+                        success, msg = gm.place_king_setup(state, name, inputs)
+                    else:
+                        success, msg = gm.play_turn(state, name, f"{index_to_coords(cursorIndex)} {side}")
+                except DBError as e:
+                    success, msg = False, f"連線異常：{e}"
+                message = "" if success else f"錯誤：{msg}"
+                nextPoll = 0
+
+    def solo(self, name):
+        totalIndex = self.menu("單人模式（對戰 NPC）", ["2 人", "3 人", "4 人"])
+        if totalIndex is None:
+            return
+        total, level = totalIndex + 2, "normal"
+        if total == 2:
+            levelIndex = self.menu("NPC 難度", [LEVEL_LABELS[levelName] for levelName in npc.LEVELS])
+            if levelIndex is None:
+                return
+            level = npc.LEVELS[levelIndex]
+        gm, npcList = startSolo(name, total)
+        self.gameLoop(gm, name, f"單人模式（NPC {LEVEL_LABELS[level]}）", npcList, level)
+
+    def online(self, db, name):
+        gm = GameManager(db)
+        while True:
+            choice = self.menu("雲端翻牌桌遊（連線版）",
+                               ["建立新房間（設定密語）", "加入房間（輸入密語）", "單人模式（對戰 NPC）", "離開"])
+            if choice is None or choice == 3:
+                return
+            if choice == 2:
+                self.solo(name)
+                continue
+            secret = self.textInput("建立新房間" if choice == 0 else "加入房間", "房間密語：", secret=True)
+            if secret is None or not secret.strip():
+                continue
+            secret = secret.strip()
+            try:
+                self.connecting()
+                if choice == 0:
+                    if gm.check_room_exists(secret):
+                        self.message("建立新房間", "此密語已被使用，請換一個。")
+                        continue
+                    totalIndex = self.menu("遊戲人數", ["2 人", "3 人", "4 人"])
+                    if totalIndex is None:
+                        continue
+                    gm.init_game(secret, name, totalIndex + 2)
+                else:
+                    state, msg = gm.join_game(secret, name)
+                    if not state:
+                        self.message("加入房間", f"加入失敗：{msg}")
+                        continue
+            except DBError as e:
+                self.message("連線錯誤", str(e))
+                continue
+            self.gameLoop(gm, name, f"房間：{secret}")
+
+    def run(self, args, db):
+        self.screen.keypad(True)
+        try:
+            self.curses.curs_set(0)
+            if self.curses.has_colors():
+                self.curses.start_color()
+                self.curses.use_default_colors()
+                for pair, color in ((1, self.curses.COLOR_CYAN), (2, self.curses.COLOR_YELLOW),
+                                    (3, self.curses.COLOR_RED), (4, self.curses.COLOR_GREEN)):
+                    self.curses.init_pair(pair, color, -1)
+        except self.curses.error:
+            pass
+        title = "單人模式" if args.solo else "雲端翻牌桌遊（連線版）"
+        name = self.textInput(title, "暱稱（留空隨機）：")
+        if name is None:
+            return
+        name = name.strip() or f"Player{random.randint(100, 999)}"
+        if args.solo:
+            self.solo(name)
+        else:
+            self.online(db, name)
+
+
+def cursesAvailable():
+    try:
+        import curses  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def useTui(args):
+    return (not args.text and sys.stdin.isatty() and sys.stdout.isatty()
+            and bool(os.environ.get("TERM")) and cursesAvailable())
+
+
+def runTui(args, db):
+    import curses
+    curses.wrapper(lambda screen: FlipTui(screen, curses).run(args, db))
+
+
 def main(argv=None):
     args = parseArgs(argv)
     if not args.solo:
@@ -980,6 +1434,26 @@ def main(argv=None):
             import cryptography.hazmat.primitives.ciphers.aead
         except ImportError as e:
             reexecWithLibpython(e)
+    if useTui(args):
+        db = None
+        if not args.solo:
+            try:
+                db = buildDb(args)
+                db.ping()
+            except DBError as e:
+                print(f"\n無法使用資料庫: {e}")
+                print("請檢查 --csv-url、--form-url、--form-entries 設定，或用 --local 進行本機測試。")
+                return 1
+        try:
+            runTui(args, db)
+        except KeyboardInterrupt:
+            print("\n離開遊戲")
+        except Exception as e:
+            print(f"\nTUI 無法啟動（{type(e).__name__}: {e}），請改用 --text 文字介面。")
+            return 1
+        return 0
+    if not args.text and sys.stdin.isatty() and sys.stdout.isatty() and not cursesAvailable():
+        print("找不到 curses 模組（Windows 請安裝 windows-curses），改用文字介面。")
     enableAnsi()
     clearScreen()
     print("=== 翻牌桌遊 (單人模式) ===" if args.solo else "=== 雲端翻牌桌遊 (連線版) ===")

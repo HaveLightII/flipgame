@@ -4,10 +4,10 @@
 
 ## About
 
-- 4x4 棋盤、2 至 4 人，支援單機 NPC、單機熱座與連線對戰；CLI 另有離線的單人模式，可對戰 NPC。
-- 三種使用方式：網頁版、Tauri 2 App（桌面與 Android）、Python 終端機 CLI。
+- 4x4 棋盤、2 至 4 人，支援單機 NPC、單機熱座與連線對戰；終端機 TUI 版另有離線的單人模式，可對戰 NPC。
+- 三種使用方式：網頁版、Tauri 2 App（桌面與 Android）、Python 終端機 TUI。
 - 連線以 Google 表單寫入、公開試算表讀取，無需自架伺服器。
-- 網頁版與 CLI 的房間 key 格式不同，無法同房對戰。
+- 網頁版與終端機 TUI 版的房間 key 格式不同，無法同房對戰。
 - 房間資料以密語衍生的金鑰做 AES-256-GCM 加密。試算表仍公開，請使用長且隨機的密語；加密無法阻止他人灌入垃圾列，也無法防止持有密語的玩家作弊。
 - 授權：GPL-3.0-or-later。
 
@@ -19,9 +19,9 @@
 | --- | --- | --- |
 | `flipgame_0.4.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.4.0_amd64.deb`，執行檔為 `flipgame-app` |
 | `flipgame-0.4.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
-| `flipgame-0.7.1-py3-none-any.whl` | 終端機 CLI（Python 3.8 以上） | `uv tool install ./flipgame-0.7.1-py3-none-any.whl`；Android 的 Termux 請見下方「CLI」一節 |
+| `flipgame-0.4.0-py3-none-any.whl` | 終端機 TUI（Python 3.8 以上） | `uv tool install --force ./flipgame-0.4.0-py3-none-any.whl`；Android 的 Termux 請見下方「終端機 TUI 版」一節 |
 
-0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。
+0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。App 0.4.0 只在本機模式新增 NPC，連線房間格式未變，可與 App 0.3.0 連線對戰。0.4.0 起，App 與終端機 TUI 版（前身為 CLI 0.7.1）統一版號並合併發行，不再分開發行；TUI 版版號由 0.7.1 降至 0.4.0，已安裝舊版者需強制重新安裝。
 
 ## 遊戲規則
 
@@ -40,8 +40,8 @@
 | `src-tauri/` | Tauri 2 專案設定（識別碼 `com.havelight.flipgame`） |
 | `android/MainActivity.kt` | Android 用的 MainActivity，`tauri android init` 後需覆蓋 |
 | `app-icon.svg` | App 圖示來源，由 `tauri icon` 產生各尺寸圖示 |
-| `flipgame/` | 終端機 CLI（Python）；`cli.py` 為主程式，`npc.py` 為單人模式的 NPC |
-| `test_game.py` | CLI 與 NPC 的單元測試 |
+| `flipgame/` | 終端機 TUI 版（Python）；`cli.py` 為主程式（含 curses TUI 與文字備援介面），`npc.py` 為單人模式的 NPC |
+| `test_game.py` | 終端機 TUI 版與 NPC 的單元測試 |
 | `test_npc.mjs` | 網頁版／App NPC 與 JS 規則一致性的 Node.js 測試 |
 | `packages/` | 歷來建置的 wheel 與 sdist |
 
@@ -53,7 +53,7 @@
 
 0.4.0 起，網頁版與 App 的單機模式每個座位都可選「玩家」或「NPC」，預設座位 1 為玩家、座位 2 為普通 NPC，其餘座位預設為 NPC；名稱可自訂，NPC 未填名稱時自動命名為 `NPC`、`NPC1` 等。全部座位設為玩家即為原來的熱座模式，全部設為 NPC 則可觀戰。NPC 只在本機模式運作，不會加入連線房間，狀態不連網、不寫檔；結束後按「再來一局」會保留各座位的玩家／NPC 與難度設定。
 
-2 人時每個 NPC 可選難度，策略與 CLI 相同：簡單為 35% 機率隨機落子、其餘用普通策略，普通為貪婪法，困難為 alpha-beta 搜尋深度 3，專家為深度 4。3 至 4 人時 NPC 一律使用普通策略，難度選擇停用。王牌擺位為隨機兩格、隨機兩面。NPC 每步先等待 0.4 至 0.8 秒，搜尋運算會分段讓出介面執行緒，選定落子後會先預覽約 0.32 秒再放下。
+2 人時每個 NPC 可選難度，策略與終端機 TUI 版相同：簡單為 35% 機率隨機落子、其餘用普通策略，普通為貪婪法，困難為 alpha-beta 搜尋深度 3，專家為深度 4。3 至 4 人時 NPC 一律使用普通策略，難度選擇停用。王牌擺位為隨機兩格、隨機兩面。NPC 每步先等待 0.4 至 0.8 秒，搜尋運算會分段讓出介面執行緒，選定落子後會先預覽約 0.32 秒再放下。
 
 ### 建置 Tauri App
 
@@ -73,7 +73,7 @@ npm run tauri icon app-icon.svg
 npm run tauri android build
 ```
 
-## CLI
+## 終端機 TUI 版（原 CLI）
 
 ### 安裝
 
@@ -96,7 +96,7 @@ pkg install python python-cryptography
 python -m pip install .
 ```
 
-Termux 上載入 cryptography 時，可能出現 `dlopen failed: cannot locate symbol "PyLong_Type"`（Python 3.14、cryptography 51.0.1 實測；PyPI 預編譯套件與 Termux 套件皆會發生）。0.6.1 起，CLI 偵測到載入失敗且位於 Termux 時，會自動預先載入 `$PREFIX/lib/libpython3.x.so` 並重新執行，不需手動設定。若仍失敗，可手動指定（檔名依 Python 版本調整）：
+Termux 上載入 cryptography 時，可能出現 `dlopen failed: cannot locate symbol "PyLong_Type"`（Python 3.14、cryptography 51.0.1 實測；PyPI 預編譯套件與 Termux 套件皆會發生）。0.6.1 起，程式偵測到載入失敗且位於 Termux 時，會自動預先載入 `$PREFIX/lib/libpython3.x.so` 並重新執行，不需手動設定。若仍失敗，可手動指定（檔名依 Python 版本調整）：
 
 ```
 LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" flipgame
@@ -108,9 +108,13 @@ LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" flipgame
 flipgame
 flipgame --solo
 flipgame --local
+flipgame --text
+flipgame --version
 python -m flipgame
 flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
 ```
+
+0.4.0 起，終端機版改為 curses TUI 互動程式：在終端機中執行時自動啟動 TUI，大廳選單以方向鍵或 `j`／`k` 選擇、Enter 確認；棋盤以方向鍵或 `hjkl` 移動游標，`b` 選黑、`w` 選白、空白鍵切換顏色，Enter 落子或選定王牌，`q` 返回。房間密語輸入時預設遮罩，Tab 可顯示或隱藏。非終端機環境自動使用文字介面，亦可加 `--text` 強制使用原文字介面（輸入 `A1 0` 之類的座標與顏色）。Windows 需另裝 `windows-curses` 才能使用 TUI。
 
 預設使用內建的公開後端（專案 Google 表單與公開 CSV），所有安裝者直接執行 `flipgame` 即可；欄位編號已內建；自訂表單未指定 `--form-entries` 時，啟動會自動從表單頁面解析。以下參數僅在改用自己的後端時需要。
 
@@ -119,11 +123,13 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - `--form-entries`：key、value、token 三題的欄位編號，以逗號分隔，亦可用環境變數 `FLIP_FORM_ENTRIES`。
 - `--sheet-id`、`--sheet-name`、`--no-live`：預設以試算表 ID 即時讀取（`gviz/tq` 的 CSV 輸出），失敗時自動退回公開 CSV；改用自己的後端時，需另給 `--sheet-id` 才會啟用即時讀取，`--no-live` 可強制只用公開 CSV。環境變數為 `FLIP_SHEET_ID`、`FLIP_SHEET_NAME`。即時讀取需試算表設為「知道連結的人可檢視」。
 - `--local [PATH]`：改用本機 JSON 檔當資料庫，預設 `flipgame_local.json`，供離線測試。
-- `--solo`：單人模式，離線對戰 NPC，不連線也不使用資料庫。連線版大廳的選項 3 亦可進入。
+- `--solo`：單人模式，離線對戰 NPC，不連線也不使用資料庫。連線版大廳亦可進入。
+- `--text`：使用原文字介面，不啟動 TUI。
+- `--version`：顯示版本後離開。
 
 ### 單人模式（NPC）
 
-0.7.1 起，CLI 可單人對戰 NPC：執行 `flipgame --solo`，輸入暱稱、遊戲人數（2 至 4，其餘座位為 NPC）後開始。規則與連線版相同，狀態只存在記憶體，不連網、不寫檔；結束後輸入 `r` 重新開始，`q` 或 Ctrl+C 離開。NPC 每步約等待 0.4 至 0.8 秒，王牌擺位為隨機兩格、隨機兩面。
+執行 `flipgame --solo`，輸入暱稱並選擇遊戲人數（2 至 4，其餘座位為 NPC）後開始。規則與連線版相同，狀態只存在記憶體，不連網、不寫檔；結束後按 `r` 重新開始，`q` 或 Ctrl+C 離開。NPC 每步約等待 0.4 至 0.8 秒，王牌擺位為隨機兩格、隨機兩面。
 
 2 人時可選難度：
 
@@ -167,7 +173,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - 同時寫入時，以試算表中較後面的一列為準。
 - CSP 下的連線讀寫與房間建立尚未實測。
 - Termux 上 cryptography 無法載入的根本原因尚未確認，目前以自動預載 libpython 繞過。
-- CLI 尚無 `--version` 參數。
+- 終端機 TUI 使用 Python 標準函式庫 curses；Windows 需另裝 `windows-curses`，或以 `--text` 使用文字介面。
 - 3 至 4 人局的 NPC 只用貪婪法；試過的搜尋法（alpha-beta、max^n）在自我對戰中沒有勝過貪婪法。
 - 簡單難度的 35% 隨機率是自行設定，未以真人測試調整。
 
