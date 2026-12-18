@@ -864,7 +864,7 @@ document.addEventListener("keydown",e=>{
   const dirs={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
   if(dirs[e.key]){
     if(!myTurn)return;
-    e.preventDefault();app.kb=true;app.cursor=moveCursor(app.cursor,dirs[e.key]);render();
+    e.preventDefault();app.kb=true;if(s.status==="playing")app.sel=[];app.cursor=moveCursor(app.cursor,dirs[e.key]);render();
     const el=app.cells[app.cursor];if(el&&!el.disabled)el.focus({preventScroll:true});
     return;
   }

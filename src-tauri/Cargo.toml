@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.4.1"
+version = "0.4.2"
 description = "A Tauri App"
 authors = ["HaveLightII"]
 license = "GPL-3.0-or-later"
