@@ -15,6 +15,8 @@ import time
 import unicodedata
 import uuid
 
+from flipgame import npc
+
 # --- 資料庫後端 ---
 
 REQUEST_TIMEOUT = 15
@@ -257,6 +259,24 @@ class LocalDB:
         return {"status": "success"}
 
 
+class MemoryDB:
+    """記憶體資料庫，供單人模式使用，不連網、不寫檔"""
+
+    def __init__(self):
+        self.data = {}
+
+    def ping(self):
+        pass
+
+    def set(self, key, value):
+        self.data[str(key)] = json.loads(json.dumps(value))
+        return {"status": "success"}
+
+    def get(self, key):
+        value = self.data.get(str(key))
+        return None if value is None else json.loads(json.dumps(value))
+
+
 # --- 遊戲常數與輔助函式 ---
 
 GRID_SIZE = 4
@@ -335,6 +355,7 @@ class GameManager:
     def __init__(self, cloud_db):
         self.db = cloud_db
         self.room_id = None
+        self.solo = False
 
     def check_room_exists(self, room_id):
         """檢查密語是否已被使用"""
@@ -459,7 +480,8 @@ class GameManager:
             out.append("  >>> (尚未設置 或 已被消除)")
 
         out.append(RULE)
-        out.append(f"密語: {self.room_id} | 狀態: {state['status']}")
+        place = "單人模式" if self.solo else f"密語: {self.room_id}"
+        out.append(f"{place} | 狀態: {state['status']}")
         out.append(f"訊息: {state['msg']}")
         out.append(RULE)
         out.append("【 玩家分數 】")
@@ -741,14 +763,22 @@ def parseArgs(argv):
     parser.add_argument("--sheet-id", help="試算表本身的 ID，設定後改用即時讀取，失敗時退回 CSV（亦可用環境變數 FLIP_SHEET_ID），預設為內建後端")
     parser.add_argument("--sheet-name", help="即時讀取的分頁名稱（亦可用環境變數 FLIP_SHEET_NAME），未指定時讀取第一個分頁")
     parser.add_argument("--no-live", action="store_true", help="停用即時讀取，只用公開 CSV")
+    parser.add_argument("--solo", action="store_true", help="單人模式：離線對戰 NPC，不使用資料庫")
     parser.add_argument("--local", nargs="?", const="flipgame_local.json", metavar="PATH",
                         help="改用本機 JSON 檔當資料庫，供離線測試")
     return parser.parse_args(argv)
 
 
+SOLO_CHOICE = object()
+LEVEL_LABELS = {"easy": "簡單", "normal": "普通", "hard": "困難", "expert": "專家"}
+
+
 def lobby(gm, name):
-    print("\n1. 建立新房間 (設定密語)\n2. 加入房間 (輸入密語)")
+    print("\n1. 建立新房間 (設定密語)\n2. 加入房間 (輸入密語)\n3. 單人模式 (對戰 NPC)")
     choice = input("請選擇: ")
+
+    if choice == "3":
+        return SOLO_CHOICE
 
     if choice == "1":
         while True:
@@ -779,6 +809,18 @@ def lobby(gm, name):
             return None
 
 
+def statusHint(state, name):
+    if state["status"] == "finished":
+        return "\n遊戲結束！和局" if state.get("draw") else f"\n遊戲結束！冠軍是: {state['winner']}"
+    if state["status"] == "waiting":
+        return f"\n等待玩家中... ({len(state['players'])}/{state['max_players']})"
+    if currentPlayer(state) == name:
+        return "\n>>> 輪到你了！ <<<"
+    if name not in state["players"]:
+        return "\n你已被淘汰，觀戰中..."
+    return f"\n現在是 {currentPlayer(state)} 的回合，請稍候..."
+
+
 def gameLoop(gm, name, room_id):
     lastFrame = None
     failures = 0
@@ -807,19 +849,7 @@ def gameLoop(gm, name, room_id):
         failures = 0
 
         isMyTurn = state["status"] in ("setup", "playing") and currentPlayer(state) == name
-        hint = ""
-        if state["status"] == "finished":
-            hint = "\n遊戲結束！和局" if state.get("draw") else f"\n遊戲結束！冠軍是: {state['winner']}"
-        elif state["status"] == "waiting":
-            hint = f"\n等待玩家中... ({len(state['players'])}/{state['max_players']})"
-        elif isMyTurn:
-            hint = "\n>>> 輪到你了！ <<<"
-        elif name not in state["players"]:
-            hint = "\n你已被淘汰，觀戰中..."
-        else:
-            hint = f"\n現在是 {currentPlayer(state)} 的回合，請稍候..."
-
-        frame = f"我是: {name} | 房間: {room_id}\n" + gm.render_board(state) + hint
+        frame = f"我是: {name} | 房間: {room_id}\n" + gm.render_board(state) + statusHint(state, name)
         redrawn = frame != lastFrame
         if redrawn:
             drawFrame(frame)
@@ -859,16 +889,108 @@ def gameLoop(gm, name, room_id):
         lastFrame = None
 
 
+def readLine(prompt):
+    try:
+        return input(prompt)
+    except EOFError:
+        raise KeyboardInterrupt
+
+
+def npcNames(name, count):
+    base = ["NPC"] if count == 1 else [f"NPC{i}" for i in range(1, count + 1)]
+    return [n + "*" if n == name else n for n in base]
+
+
+def askSoloOptions(ask):
+    try:
+        total = max(2, min(4, int(ask("遊戲人數 (2-4，其餘座位為 NPC): "))))
+    except ValueError:
+        total = 2
+    if total > 2:
+        print("三人以上時，NPC 一律使用普通難度。")
+        return total, "normal"
+    print("難度: 1 簡單  2 普通  3 困難  4 專家")
+    pick = ask("請選擇 (預設 2): ").strip()
+    return total, npc.LEVELS[int(pick) - 1] if pick in ("1", "2", "3", "4") else "normal"
+
+
+def startSolo(name, total):
+    gm = GameManager(MemoryDB())
+    gm.solo = True
+    gm.init_game("solo", name, total)
+    names = npcNames(name, total - 1)
+    for npcName in names:
+        gm.join_game("solo", npcName)
+    return gm, names
+
+
+def npcAct(gm, state, npcName, level, rng=None):
+    if state["status"] == "setup":
+        kings = npc.chooseKings(state, npcName, rng)
+        return gm.place_king_setup(state, npcName, [f"{index_to_coords(k['idx'])} {k['side']}" for k in kings])
+    move = npc.chooseMove(state, npcName, level, rng)
+    return gm.play_turn(state, npcName, f"{index_to_coords(move['idx'])} {move['side']}")
+
+
+def soloLoop(gm, name, npcList, level, ask=readLine, pause=time.sleep):
+    levelText = LEVEL_LABELS[level]
+    while True:
+        state = gm.get_state()
+        drawFrame(f"我是: {name} | 單人模式 NPC 難度: {levelText}\n" + gm.render_board(state) + statusHint(state, name))
+        if state["status"] == "finished":
+            action = ask("\n輸入 'r' 重新開始，或輸入 'q' 離開: ").strip().lower()
+            if action == "r":
+                gm.reset_game()
+            elif action == "q":
+                return
+            continue
+
+        cur = currentPlayer(state)
+        if cur in npcList:
+            pause(random.uniform(0.4, 0.8))
+            success, msg = npcAct(gm, state, cur, level)
+        elif state["status"] == "setup":
+            print("\n【設置階段】請輸入兩張王牌的 '位置+顏色' (例如: A1 0, B2 1)")
+            print("顏色代號: 0/b=黑(■), 1/w=白(□)")
+            in1 = ask("王牌 1: ")
+            in2 = ask("王牌 2: ")
+            success, msg = gm.place_king_setup(state, name, [in1, in2])
+        else:
+            print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)")
+            success, msg = gm.play_turn(state, name, ask("指令: "))
+        if not success:
+            print(f"錯誤: {msg}")
+            pause(2)
+
+
+def runSolo(name):
+    total, level = askSoloOptions(readLine)
+    gm, npcList = startSolo(name, total)
+    soloLoop(gm, name, npcList, level)
+
+
+def askName():
+    return readLine("請輸入你的暱稱: ").strip() or f"Player{random.randint(100, 999)}"
+
+
 def main(argv=None):
     args = parseArgs(argv)
-    try:
-        import cryptography.hazmat.primitives.ciphers.aead
-    except ImportError as e:
-        reexecWithLibpython(e)
+    if not args.solo:
+        try:
+            import cryptography.hazmat.primitives.ciphers.aead
+        except ImportError as e:
+            reexecWithLibpython(e)
     enableAnsi()
     clearScreen()
-    print("=== 雲端翻牌桌遊 (連線版) ===")
+    print("=== 翻牌桌遊 (單人模式) ===" if args.solo else "=== 雲端翻牌桌遊 (連線版) ===")
     print("提示：放置時請指定顏色，0/b=黑(■), 1/w=白(□)\n範例：A1 0")
+
+    if args.solo:
+        try:
+            runSolo(askName())
+        except KeyboardInterrupt:
+            print("\n離開遊戲")
+        return 0
 
     try:
         db = buildDb(args)
@@ -878,12 +1000,15 @@ def main(argv=None):
         print("請檢查 --csv-url、--form-url、--form-entries 設定，或用 --local 進行本機測試。")
         return 1
 
-    name = input("請輸入你的暱稱: ").strip() or f"Player{random.randint(100, 999)}"
+    name = askName()
     gm = GameManager(db)
 
     try:
         room_id = lobby(gm, name)
         if room_id is None:
+            return 0
+        if room_id is SOLO_CHOICE:
+            runSolo(name)
             return 0
         gm.room_id = room_id
         gameLoop(gm, name, room_id)

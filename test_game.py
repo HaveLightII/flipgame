@@ -1,8 +1,10 @@
+import copy
 import csv
 import http.server
 import importlib.util
 import io
 import os
+import random
 import tempfile
 import threading
 import unittest
@@ -10,6 +12,7 @@ import urllib.parse
 from unittest import mock
 
 from flipgame import cli as main
+from flipgame import npc
 
 
 def makeGame(players=("A", "B")):
@@ -657,6 +660,296 @@ class BuildDbTest(unittest.TestCase):
 
     def testLocal(self):
         self.assertIsInstance(main.buildDb(main.parseArgs(["--local", "x.json"])), main.LocalDB)
+
+
+def memoryGame(players):
+    gm = main.GameManager(main.MemoryDB())
+    gm.init_game("room", players[0], len(players))
+    for p in players[1:]:
+        gm.join_game("room", p)
+    return gm
+
+
+def playingState(board, players=("A", "B"), **fields):
+    gm = memoryGame(players)
+    s = gm.get_state()
+    s["status"] = "playing"
+    s["turn_index"] = 0
+    for i, (side, king) in board.items():
+        s["board"][i] = {"side": side, "king": king}
+    s.update(fields)
+    return s
+
+
+class FixedRandom:
+    def __init__(self, roll):
+        self.roll = roll
+
+    def random(self):
+        return self.roll
+
+    def choice(self, items):
+        return items[0]
+
+    def shuffle(self, items):
+        pass
+
+
+class NpcRulesTest(unittest.TestCase):
+    def assertSame(self, state, sim, names):
+        self.assertEqual([names[p] for p in sim.players], state["players"])
+        for i, cell in enumerate(state["board"]):
+            if cell is None:
+                self.assertEqual((sim.b[i], sim.k[i]), (-1, False), i)
+            else:
+                self.assertEqual((sim.b[i], sim.k[i]), (cell["side"], cell["king"]), i)
+        for seat, name in enumerate(names):
+            self.assertEqual(sim.sc[seat], state["scores"][name])
+            self.assertEqual(sim.kh[seat], state["kings_held"][name])
+            self.assertEqual(sim.last[seat], state["last_score"][name])
+        self.assertEqual((sim.kt, sim.moves), (state["kings_taken_count"], state["moves"]))
+        self.assertEqual(sim.over, state["status"] == "finished")
+        if not sim.over:
+            self.assertEqual(names[sim.current()], main.currentPlayer(state))
+        elif state["draw"] or state["winner"] == "無人":
+            self.assertIsNone(sim.winner)
+        else:
+            self.assertEqual(names[sim.winner], state["winner"])
+
+    def playRandomGame(self, count, seed):
+        rng = random.Random(seed)
+        players = [f"P{i}" for i in range(count)]
+        gm = memoryGame(players)
+        state = gm.get_state()
+        gm.place_king_setup(state, players[0], [f"{main.index_to_coords(i)} {rng.randrange(2)}" for i in rng.sample(range(16), 2)])
+        state = gm.get_state()
+        names = list(state["players"])
+        sim = npc.Sim.fromState(state)
+        while state["status"] == "playing":
+            cur = main.currentPlayer(state)
+            if rng.random() < 0.7:
+                move = npc.chooseMove(state, cur, "normal", rng)
+                idx, side = move["idx"], move["side"]
+            else:
+                idx, side = rng.choice([(i, s) for i in range(16) if state["board"][i] is None for s in (0, 1)])
+            self.assertTrue(gm.play_turn(state, cur, f"{main.index_to_coords(idx)} {side}")[0])
+            sim.play(sim.current(), idx, side)
+            state = gm.get_state()
+            self.assertSame(state, sim, names)
+        return state
+
+    def testSimMatchesGameManagerTwoPlayers(self):
+        for seed in range(60):
+            self.playRandomGame(2, seed)
+
+    def testSimMatchesGameManagerThreePlayers(self):
+        for seed in range(60):
+            self.playRandomGame(3, seed)
+
+    def testSimMatchesGameManagerFourPlayers(self):
+        for seed in range(60):
+            self.playRandomGame(4, seed)
+
+    def testSimMatchesGameManagerAfterElimination(self):
+        state = playingState(
+            {0: (0, False), 1: (0, False), 2: (1, False), 4: (1, False)},
+            ("A", "B", "C"),
+            kings_taken_count=2,
+            kings_held={"A": 1, "B": 0, "C": 1},
+        )
+        gm = memoryGame(("A", "B", "C"))
+        gm.save_state(state)
+        sim = npc.Sim.fromState(state)
+        names = list(state["players"])
+        self.assertTrue(gm.play_turn(state, "A", "D1 0")[0])
+        sim.play(sim.current(), 3, 0)
+        self.assertSame(gm.get_state(), sim, names)
+        self.assertEqual(gm.get_state()["players"], ["A", "C"])
+
+    def testSimUsesAllPlayersAfterElimination(self):
+        state = playingState({}, ("A", "C"), all_players=["A", "B", "C"], kings_held={"A": 1, "B": 0, "C": 1})
+        sim = npc.Sim.fromState(state)
+        self.assertEqual((sim.n, sim.players), (3, [0, 2]))
+
+    def testDecideDiffMatchesCli(self):
+        self.assertEqual(npc.DECIDE_DIFF, main.DECIDE_DIFF)
+
+
+class NpcChoiceTest(unittest.TestCase):
+    rowBoard = {0: (0, False), 1: (0, False), 2: (1, False), 4: (1, False)}
+
+    def scoringMoves(self, state):
+        sim = npc.Sim.fromState(state)
+        found = []
+        for idx, side in npc.emptyMoves(sim):
+            c = sim.clone()
+            c.play(sim.current(), idx, side)
+            if c.sc[sim.current()] > sim.sc[sim.current()]:
+                found.append({"idx": idx, "side": side})
+        return found
+
+    def testMovesAreLegalForEveryLevel(self):
+        state = playingState({5: (0, True), 6: (1, True), 9: (1, False)})
+        for level in npc.LEVELS:
+            for seed in range(5):
+                move = npc.chooseMove(state, "A", level, random.Random(seed))
+                self.assertIsNone(state["board"][move["idx"]])
+                self.assertIn(move["side"], (0, 1))
+
+    def testTakesAvailableScore(self):
+        state = playingState(self.rowBoard)
+        scoring = self.scoringMoves(state)
+        self.assertTrue(scoring)
+        for level in ("normal", "hard", "expert"):
+            self.assertIn(npc.chooseMove(state, "A", level, random.Random(3)), scoring, level)
+
+    def testPlayedMoveIsAcceptedByGameManager(self):
+        state = playingState(self.rowBoard)
+        gm = memoryGame(("A", "B"))
+        gm.save_state(state)
+        move = npc.chooseMove(state, "A", "hard", random.Random(1))
+        ok, _ = gm.play_turn(state, "A", f"{main.index_to_coords(move['idx'])} {move['side']}")
+        self.assertTrue(ok)
+
+    def testEasyRollsRandomOrGreedy(self):
+        state = playingState(self.rowBoard)
+        first = npc.emptyMoves(npc.Sim.fromState(state))[0]
+        randomPick = npc.chooseMove(state, "A", "easy", FixedRandom(0.0))
+        self.assertEqual(randomPick, {"idx": first[0], "side": first[1]})
+        greedyPick = npc.chooseMove(state, "A", "easy", FixedRandom(0.99))
+        self.assertIn(greedyPick, self.scoringMoves(state))
+
+    def testThreePlayersAlwaysGreedy(self):
+        state = playingState(self.rowBoard, ("A", "B", "C"))
+        with mock.patch.object(npc, "searchMove", side_effect=AssertionError):
+            move = npc.chooseMove(state, "A", "expert", random.Random(2))
+        self.assertIn(move, self.scoringMoves(state))
+
+    def testRejectsUnknownLevelAndWrongTurn(self):
+        state = playingState({})
+        with self.assertRaises(ValueError):
+            npc.chooseMove(state, "A", "godlike")
+        with self.assertRaises(ValueError):
+            npc.chooseMove(state, "B", "normal")
+        state["status"] = "finished"
+        with self.assertRaises(ValueError):
+            npc.chooseMove(state, "A", "normal")
+
+    def testChooseKingsGivesTwoDistinctCells(self):
+        gm = memoryGame(("A", "B"))
+        state = gm.get_state()
+        setupName = main.currentPlayer(state)
+        for seed in range(20):
+            kings = npc.chooseKings(state, setupName, random.Random(seed))
+            self.assertEqual(len(kings), 2)
+            self.assertNotEqual(kings[0]["idx"], kings[1]["idx"])
+            texts = [f"{main.index_to_coords(k['idx'])} {k['side']}" for k in kings]
+            self.assertTrue(gm.place_king_setup(copy.deepcopy(state), setupName, texts)[0])
+
+    def testChooseKingsRejectsPlayingState(self):
+        with self.assertRaises(ValueError):
+            npc.chooseKings(playingState({}), "A")
+
+
+class SoloModeTest(unittest.TestCase):
+    def runSolo(self, total, level, humanCommands=None, finishes=("q",), seed=0):
+        rng = random.Random(seed)
+        gm, names = main.startSolo("我", total)
+        asked = []
+        finishAnswers = list(finishes)
+
+        def ask(prompt):
+            asked.append(prompt)
+            state = gm.get_state()
+            if "'r'" in prompt:
+                return finishAnswers.pop(0)
+            if humanCommands and prompt == "指令: ":
+                return humanCommands.pop(0)
+            if prompt.startswith("王牌"):
+                return "A1 0" if prompt == "王牌 1: " else "B2 1"
+            empties = [i for i, c in enumerate(state["board"]) if c is None]
+            return f"{main.index_to_coords(rng.choice(empties))} {rng.randrange(2)}"
+
+        pauses = []
+        with mock.patch.object(main, "drawFrame"), mock.patch("sys.stdout", io.StringIO()) as out:
+            main.soloLoop(gm, "我", names, level, ask=ask, pause=pauses.append)
+        return gm, asked, pauses, out.getvalue()
+
+    def testGameFinishesWithEveryLevel(self):
+        for level in npc.LEVELS:
+            gm, _, _, _ = self.runSolo(2, level)
+            self.assertEqual(gm.get_state()["status"], "finished", level)
+
+    def testGameFinishesWithThreeAndFourPlayers(self):
+        for total in (3, 4):
+            for seed in range(3):
+                gm, _, _, _ = self.runSolo(total, "normal", seed=seed)
+                self.assertEqual(gm.get_state()["status"], "finished", (total, seed))
+
+    def testNpcWaitsBeforeActing(self):
+        _, _, pauses, _ = self.runSolo(2, "normal")
+        self.assertTrue(pauses)
+        self.assertTrue(all(0.4 <= p <= 0.8 for p in pauses))
+
+    def testInvalidHumanCommandShowsErrorAndContinues(self):
+        gm, _, pauses, out = self.runSolo(2, "normal", humanCommands=["zz"])
+        self.assertIn("錯誤", out)
+        self.assertIn(2, pauses)
+        self.assertEqual(gm.get_state()["status"], "finished")
+
+    def testRestartThenQuit(self):
+        gm, asked, _, _ = self.runSolo(2, "normal", finishes=("r", "q"))
+        self.assertEqual(sum("'r'" in a for a in asked), 2)
+        self.assertEqual(gm.get_state()["status"], "finished")
+
+    def testRenderShowsSoloLabel(self):
+        gm, _ = main.startSolo("我", 2)
+        self.assertIn("單人模式 | 狀態", gm.render_board(gm.get_state()))
+        self.assertNotIn("密語", gm.render_board(gm.get_state()))
+
+    def testNpcNames(self):
+        self.assertEqual(main.npcNames("我", 1), ["NPC"])
+        self.assertEqual(main.npcNames("我", 3), ["NPC1", "NPC2", "NPC3"])
+        self.assertEqual(main.npcNames("NPC", 1), ["NPC*"])
+
+    def testAskOptions(self):
+        answers = iter(["2", "4"])
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(main.askSoloOptions(lambda _: next(answers)), (2, "expert"))
+            self.assertEqual(main.askSoloOptions(lambda _: "3"), (3, "normal"))
+            self.assertEqual(main.askSoloOptions(lambda _: "x"), (2, "normal"))
+            self.assertEqual(main.askSoloOptions(lambda _: "9"), (4, "normal"))
+
+    def testMemoryDbStoresCopies(self):
+        db = main.MemoryDB()
+        value = {"a": [1]}
+        db.set("k", value)
+        value["a"].append(2)
+        self.assertEqual(db.get("k"), {"a": [1]})
+        db.get("k")["a"].append(3)
+        self.assertEqual(db.get("k"), {"a": [1]})
+        self.assertIsNone(db.get("missing"))
+
+    def testLobbyChoiceThreeIsSolo(self):
+        with mock.patch("builtins.input", return_value="3"), mock.patch("sys.stdout", io.StringIO()):
+            self.assertIs(main.lobby(None, "x"), main.SOLO_CHOICE)
+
+    def testSoloFlagSkipsDatabase(self):
+        self.assertTrue(main.parseArgs(["--solo"]).solo)
+        self.assertFalse(main.parseArgs([]).solo)
+        with mock.patch.object(main, "buildDb", side_effect=AssertionError), \
+                mock.patch.object(main, "askName", return_value="我"), \
+                mock.patch.object(main, "runSolo") as run, \
+                mock.patch.object(main, "clearScreen"), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(main.main(["--solo"]), 0)
+        run.assert_called_once_with("我")
+
+    def testLobbySoloLaunchesFromOnlineMenu(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.json")
+        with mock.patch.object(main, "runSolo") as run, mock.patch.object(main, "clearScreen"), \
+                mock.patch("builtins.input", side_effect=["小明", "3"]), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(main.main(["--local", path]), 0)
+        run.assert_called_once_with("小明")
 
 
 if __name__ == "__main__":

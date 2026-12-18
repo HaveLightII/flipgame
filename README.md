@@ -4,7 +4,7 @@
 
 ## About
 
-- 4x4 棋盤、2 至 4 人，支援單機熱座與連線對戰。
+- 4x4 棋盤、2 至 4 人，支援單機熱座與連線對戰；CLI 另有離線的單人模式，可對戰 NPC。
 - 三種使用方式：網頁版、Tauri 2 App（桌面與 Android）、Python 終端機 CLI。
 - 連線以 Google 表單寫入、公開試算表讀取，無需自架伺服器。
 - 網頁版與 CLI 的房間 key 格式不同，無法同房對戰。
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | `flipgame_0.3.0_amd64.deb` | Ubuntu／Debian（amd64） | `sudo apt install ./flipgame_0.3.0_amd64.deb`，執行檔為 `flipgame-app` |
 | `flipgame-0.3.0-arm64-v8a-debugSigned.apk` | Android | 以 Android 公用除錯金鑰簽署，可直接側載；非正式發行簽章；僅含 arm64-v8a |
-| `flipgame-0.6.1-py3-none-any.whl` | 終端機 CLI（Python 3.8 以上） | `uv tool install ./flipgame-0.6.1-py3-none-any.whl`；Android 的 Termux 請見下方「CLI」一節 |
+| `flipgame-0.7.1-py3-none-any.whl` | 終端機 CLI（Python 3.8 以上） | `uv tool install ./flipgame-0.7.1-py3-none-any.whl`；Android 的 Termux 請見下方「CLI」一節 |
 
 0.1.0 版使用舊的房間格式，無法與 App 0.3.0、CLI 0.6.0 以上連線對戰。App 0.2.0、CLI 0.5.0 可進入同一房間，但結算規則（決勝門檻、同分判定與和局）與新版不同，同房對戰請雙方升級至 App 0.3.0、CLI 0.6.0 以上。
 
@@ -40,8 +40,8 @@
 | `src-tauri/` | Tauri 2 專案設定（識別碼 `com.havelight.flipgame`） |
 | `android/MainActivity.kt` | Android 用的 MainActivity，`tauri android init` 後需覆蓋 |
 | `app-icon.svg` | App 圖示來源，由 `tauri icon` 產生各尺寸圖示 |
-| `flipgame/` | 終端機 CLI（Python） |
-| `test_game.py` | CLI 的單元測試 |
+| `flipgame/` | 終端機 CLI（Python）；`cli.py` 為主程式，`npc.py` 為單人模式的 NPC |
+| `test_game.py` | CLI 與 NPC 的單元測試 |
 | `packages/` | 歷來建置的 wheel 與 sdist |
 
 ## 網頁版與 App
@@ -99,6 +99,7 @@ LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" flipgame
 
 ```
 flipgame
+flipgame --solo
 flipgame --local
 python -m flipgame
 flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries entry.1,entry.2,entry.3
@@ -111,6 +112,35 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - `--form-entries`：key、value、token 三題的欄位編號，以逗號分隔，亦可用環境變數 `FLIP_FORM_ENTRIES`。
 - `--sheet-id`、`--sheet-name`、`--no-live`：預設以試算表 ID 即時讀取（`gviz/tq` 的 CSV 輸出），失敗時自動退回公開 CSV；改用自己的後端時，需另給 `--sheet-id` 才會啟用即時讀取，`--no-live` 可強制只用公開 CSV。環境變數為 `FLIP_SHEET_ID`、`FLIP_SHEET_NAME`。即時讀取需試算表設為「知道連結的人可檢視」。
 - `--local [PATH]`：改用本機 JSON 檔當資料庫，預設 `flipgame_local.json`，供離線測試。
+- `--solo`：單人模式，離線對戰 NPC，不連線也不使用資料庫。連線版大廳的選項 3 亦可進入。
+
+### 單人模式（NPC）
+
+0.7.1 起，CLI 可單人對戰 NPC：執行 `flipgame --solo`，輸入暱稱、遊戲人數（2 至 4，其餘座位為 NPC）後開始。規則與連線版相同，狀態只存在記憶體，不連網、不寫檔；結束後輸入 `r` 重新開始，`q` 或 Ctrl+C 離開。NPC 每步約等待 0.4 至 0.8 秒，王牌擺位為隨機兩格、隨機兩面。
+
+2 人時可選難度：
+
+| 難度 | 策略 |
+| --- | --- |
+| 簡單 | 35% 機率隨機落子，其餘用普通策略 |
+| 普通 | 貪婪法：看一步，並扣除對手下一步最大的得分威脅 |
+| 困難 | alpha-beta 搜尋，深度 3 |
+| 專家 | alpha-beta 搜尋，深度 4 |
+
+3 至 4 人時，NPC 一律使用普通策略，不提供難度選擇。評估函數為 $h = 10\,(s_{me}-s_{opp}) + 6\,(k_{me}-k_{opp})$，其中 $s$ 為分數、$k$ 為持有王牌數；終局贏為 +1000、輸為 −1000、和局為 0。
+
+強度為 NPC 之間自我對戰的結果（2 人、座位輪流先後手、各局隨機王牌擺位，單 CPU 沙箱），不代表對真人的勝率：
+
+| 對戰 | 局數 | 前者勝 | 後者勝 | 和局 | 未結束 |
+| --- | --- | --- | --- | --- | --- |
+| 普通 對 隨機 | 100 | 99 | 0 | 1 | 0 |
+| 簡單 對 普通 | 100 | 6 | 90 | 4 | 0 |
+| 簡單 對 隨機 | 100 | 94 | 4 | 2 | 0 |
+| 困難 對 普通 | 200 | 172 | 19 | 6 | 3 |
+| 專家 對 普通 | 100 | 79 | 9 | 11 | 1 |
+| 專家 對 困難 | 60 | 46 | 5 | 8 | 1 |
+
+「未結束」指超過 120 手仍未分勝負。沙箱中每步耗時：困難平均約 2 ms（最大約 18 ms），專家平均約 17 ms（最大約 200 ms）；Termux 與手機的實際速度尚未量測。
 
 ## 建立 Google Sheets 後端
 
@@ -131,6 +161,9 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - 預建的 `.deb` 與 `.apk` 為 0.3.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
 - Termux 上 cryptography 無法載入的根本原因尚未確認，目前以自動預載 libpython 繞過。
 - CLI 尚無 `--version` 參數。
+- 單人模式目前只有 CLI（0.7.1）；網頁版與 App（0.3.0）尚無 NPC。
+- 3 至 4 人局的 NPC 只用貪婪法；試過的搜尋法（alpha-beta、max^n）在自我對戰中沒有勝過貪婪法。
+- 簡單難度的 35% 隨機率是自行設定，未以真人測試調整。
 
 ## 測試
 
@@ -138,7 +171,7 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 python -m unittest -v test_game
 ```
 
-Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 56 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
+Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 82 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
 
 ```
 LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -m unittest -q test_game
