@@ -130,11 +130,18 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 - 同時寫入時，以試算表中較後面的一列為準。
 - 預建的 `.deb` 與 `.apk` 為 0.3.0 版 App；CSP 下的連線讀寫與房間建立尚未實測。
 - Termux 上 cryptography 無法載入的根本原因尚未確認，目前以自動預載 libpython 繞過。
+- CLI 尚無 `--version` 參數。
 
 ## 測試
 
 ```
 python -m unittest -v test_game
+```
+
+Termux 上，測試直接呼叫加密與資料庫類別，不會經過 `main()` 的自動預載，`SheetDbTest` 會因 cryptography 載入失敗而出現 12 項錯誤（共 56 項）。請手動預載 libpython 後再執行，全數可通過（檔名依 Python 版本調整）：
+
+```
+LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython3.14.so" python -m unittest -q test_game
 ```
 
 ## 致謝
