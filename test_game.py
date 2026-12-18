@@ -324,12 +324,39 @@ class DependencyExitTest(unittest.TestCase):
         self.assertIn("_cffi_backend", message)
         self.assertNotIn("缺少", message)
 
-    def testTermuxShowsSystemPackageAdvice(self):
+    def testTermuxShowsPreloadAdvice(self):
         error = ImportError('dlopen failed: cannot locate symbol "PyLong_Type"')
         with mock.patch.object(main.sys, "executable", "/data/data/com.termux/files/usr/bin/python"):
             message = str(main.dependencyExit("cryptography", error))
-        self.assertIn("pkg install python-cryptography", message)
+        self.assertIn("LD_PRELOAD", message)
         self.assertIn("PyLong_Type", message)
+
+    def reexecCall(self, error, executable="/data/data/com.termux/files/usr/bin/python", environ=None, exists=True):
+        environ = {"PREFIX": "/data/data/com.termux/files/usr", "LD_PRELOAD": "/x/libtermux-exec.so"} if environ is None else environ
+        with mock.patch.object(main.sys, "executable", executable), \
+                mock.patch.dict(main.os.environ, environ, clear=True), \
+                mock.patch.object(main.os.path, "exists", return_value=exists), \
+                mock.patch.object(main.os, "execve") as execve:
+            main.reexecWithLibpython(error)
+        return execve
+
+    def testTermuxReexecsWithLibpythonPreloaded(self):
+        execve = self.reexecCall(ImportError("dlopen failed"))
+        execve.assert_called_once()
+        env = execve.call_args[0][2]
+        self.assertTrue(env["LD_PRELOAD"].startswith("/x/libtermux-exec.so:"))
+        self.assertTrue(env["LD_PRELOAD"].endswith(".so"))
+        self.assertIn("libpython", env["LD_PRELOAD"])
+        self.assertEqual(env["FLIPGAME_PRELOADED"], "1")
+        self.assertEqual(execve.call_args[0][1][1:3], ["-m", "flipgame"])
+
+    def testReexecSkippedWhenNotApplicable(self):
+        termux = "/data/data/com.termux/files/usr/bin/python"
+        self.assertFalse(self.reexecCall(ImportError("x"), executable="/usr/bin/python3").called)
+        self.assertFalse(self.reexecCall(ImportError("x"), environ={"FLIPGAME_PRELOADED": "1"}).called)
+        self.assertFalse(self.reexecCall(ImportError("x"), exists=False).called)
+        missing = ModuleNotFoundError("No module named 'cryptography'", name="cryptography")
+        self.assertFalse(self.reexecCall(missing).called)
 
     def testRoomCipherReportsRealCause(self):
         real = __import__

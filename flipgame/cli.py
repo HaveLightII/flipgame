@@ -40,8 +40,8 @@ def dependencyExit(package, error):
         return SystemExit(f"缺少 {package}，請先執行: {install}")
     if "com.termux" in sys.executable:
         advice = (
-            f"Termux 的 Python 常與 PyPI 預編譯套件不相容，請改用 Termux 提供的版本: pkg install python-{package}\n"
-            "uv tool、pipx 的隔離環境看不到系統套件，請改用 Termux 內建 Python 執行 python -m pip install ."
+            f"Termux 上可預先載入 libpython 後再執行: "
+            f'LD_PRELOAD="$LD_PRELOAD:$PREFIX/lib/libpython{sys.version_info[0]}.{sys.version_info[1]}.so" flipgame'
         )
     else:
         advice = f"可嘗試重新安裝: {install} --upgrade --force-reinstall"
@@ -49,6 +49,18 @@ def dependencyExit(package, error):
         f"{package} 已安裝但無法載入（{type(error).__name__}: {error}）\n"
         f"目前使用的 Python: {sys.executable}\n{advice}"
     )
+
+
+def reexecWithLibpython(error):
+    libName = f"libpython{sys.version_info[0]}.{sys.version_info[1]}.so"
+    lib = os.path.join(os.environ.get("PREFIX", ""), "lib", libName)
+    if isinstance(error, ModuleNotFoundError) and error.name == "cryptography":
+        return
+    if "com.termux" not in sys.executable or os.environ.get("FLIPGAME_PRELOADED") or not os.path.exists(lib):
+        return
+    preload = os.environ.get("LD_PRELOAD")
+    env = dict(os.environ, FLIPGAME_PRELOADED="1", LD_PRELOAD=f"{preload}:{lib}" if preload else lib)
+    os.execve(sys.executable, [sys.executable, "-m", "flipgame", *sys.argv[1:]], env)
 
 
 class RoomCipher:
@@ -849,6 +861,10 @@ def gameLoop(gm, name, room_id):
 
 def main(argv=None):
     args = parseArgs(argv)
+    try:
+        import cryptography.hazmat.primitives.ciphers.aead
+    except ImportError as e:
+        reexecWithLibpython(e)
     enableAnsi()
     clearScreen()
     print("=== 雲端翻牌桌遊 (連線版) ===")
