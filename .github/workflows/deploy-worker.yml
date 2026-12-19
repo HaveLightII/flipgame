@@ -20,6 +20,6 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: b8079ffa92c97010f2a8d759e24cc782
+          accountId: 77d508fabb688a7d8bfe139dc4b768af
           command: deploy
           wranglerVersion: "4"
