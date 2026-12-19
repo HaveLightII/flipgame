@@ -349,6 +349,35 @@ def randomMove(sim, rng):
     return rng.choice(emptyMoves(sim))
 
 
+def greedyReplyMove(sim, me, plies, rng):
+    """多人搜尋：模擬後續玩家以貪婪法回應 plies 手，再評估自己局面。
+    paranoid alpha-beta 假設對手合謀，實測明顯弱於普通且替下一位做球，故不用。"""
+    best, bestValue = None, -1e9
+    for idx, side in emptyMoves(sim):
+        c = sim.clone()
+        c.play(me, idx, side)
+        if c.pending:
+            bestLine = max(range(len(c.pending["lines"])),
+                           key=lambda i: sum(1 for j in c.pending["lines"][i] if c.k[j]))
+            c.chooseLine(bestLine)
+        for _ in range(plies):
+            if c.over:
+                break
+            q = c.current()
+            gIdx, gSide = greedyMove(c, q, rng)
+            c.play(q, gIdx, gSide)
+            if c.pending:
+                c.chooseLine(0)
+        others = [q for q in range(sim.n) if q != me]
+        value = (terminalValue(c, me) if c.over
+                 else SCORE_WEIGHT * (c.sc[me] - max(c.sc[q] for q in others))
+                 + KING_WEIGHT * (c.kh[me] - max(c.kh[q] for q in others)))
+        value += rng.random() * SEARCH_NOISE
+        if value > bestValue:
+            bestValue, best = value, (idx, side)
+    return best
+
+
 def requireTurn(state, me, status):
     players = state["players"]
     if state.get("status") != status or players[state["turn_index"] % len(players)] != me:
@@ -365,6 +394,8 @@ def chooseMove(state, me, level="normal", rng=None):
     seat = sim.current()
     if level == "easy" and rng.random() < EASY_RANDOM_RATE:
         idx, side = randomMove(sim, rng)
+    elif level in ("hard", "expert") and sim.n > 2:
+        idx, side = greedyReplyMove(sim, seat, 3 if level == "expert" else 2, rng)
     elif level in ("hard", "expert"):
         depth = searchDepth(level, len(emptyMoves(sim)) // 2, sim.n)
         idx, side = searchMove(sim, seat, depth, rng)

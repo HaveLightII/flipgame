@@ -516,6 +516,30 @@ function* searchMove(sim,me,depth,rng,clock){
   }
   return best;
 }
+// 多人搜尋：paranoid alpha-beta 假設對手合謀壓低自己，實測明顯弱於普通且替下一位做球；
+// 改為模擬後續玩家以貪婪法（普通策略）回應 plies 手，再評估自己局面。
+function* greedyReplyMove(sim,me,plies,rng,clock){
+  let best=null,bestValue=-1e9;
+  for(const[idx,side]of emptyMoves(sim)){
+    const c=sim.clone();c.play(me,idx,side);
+    if(c.pending){
+      let bestLine=0,bestKings=-1;
+      c.pending.lines.forEach((line,i)=>{const k=line.filter(j=>c.k[j]).length;if(k>bestKings){bestKings=k;bestLine=i}});
+      c.chooseLine(bestLine);
+    }
+    for(let ply=0;ply<plies&&!c.over;ply++){
+      const q=c.current(),g=yield*greedyMove(c,q,rng,clock);
+      c.play(q,g[0],g[1]);
+      if(c.pending)c.chooseLine(0);
+    }
+    const others=sim.sc.map((_,q)=>q).filter(q=>q!==me);
+    const value=(c.over?terminalValue(c,me)
+      :10*(c.sc[me]-Math.max(...others.map(q=>c.sc[q])))+6*(c.kh[me]-Math.max(...others.map(q=>c.kh[q]))))
+      +rng()*.1;
+    if(value>bestValue){bestValue=value;best=[idx,side]}
+  }
+  return best;
+}
 function requireTurn(state,me,status){
   if(state.status!==status||state.players[state.turn_index%state.players.length]!==me)throw new Error(`現在不是 ${me} 的 ${status} 回合`);
 }
@@ -528,6 +552,7 @@ function* chooseMoveGen(state,me,level,rng){
   if(level==="normal")move=yield*greedyMove(sim,seat,rng,clock);
   else if(level==="easy"&&rng()<EASY_RANDOM_RATE){const moves=emptyMoves(sim);move=moves[Math.floor(rng()*moves.length)]}
   else if(level==="easy")move=yield*greedyMove(sim,seat,rng,clock);
+  else if(sim.n>2)move=yield*greedyReplyMove(sim,seat,level==="expert"?3:2,rng,clock);
   else move=yield*searchMove(sim,seat,searchDepth(level,emptyMoves(sim).length/2,sim.n),rng,clock);
   return{idx:move[0],side:move[1]};
 }
