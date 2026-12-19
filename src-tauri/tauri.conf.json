@@ -40,6 +40,21 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "publisher": "HaveLightII",
+    "copyright": "Copyright (c) 2026 HaveLightII",
+    "category": "Game",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/HaveLightII/flipgame",
+    "shortDescription": "4x4 翻牌桌遊（2 至 4 人）",
+    "longDescription": "4x4 翻牌桌遊（2 至 4 人），以 Google 表單與試算表作為雲端後端；提供連線對戰、單機 NPC（四種難度）、對局歷史匯出與對局回顧。",
+    "linux": {
+      "deb": {
+        "section": "games",
+        "files": {
+          "/usr/share/metainfo/com.havelight.flipgame.metainfo.xml": "com.havelight.flipgame.metainfo.xml"
+        }
+      }
     }
   }
 }

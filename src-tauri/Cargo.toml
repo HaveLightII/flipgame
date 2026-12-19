@@ -1,7 +1,8 @@
 [package]
 name = "app"
 version = "0.6.0"
-description = "A Tauri App"
+description = "4x4 翻牌桌遊（2 至 4 人），支援連線對戰與單機 NPC"
+homepage = "https://github.com/HaveLightII/flipgame"
 authors = ["HaveLightII"]
 license = "GPL-3.0-or-later"
 repository = ""
