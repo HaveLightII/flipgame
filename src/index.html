@@ -1017,9 +1017,6 @@ function render(){
   const view=app.review?s.board:app.viewPrev;
   const myTurn=active&&cur(s)===me&&!npcTurn&&!view;
   if(!myTurn&&!npcTurn)app.sel=[];
-  if(myTurn&&app.kb&&s.board[app.cursor]&&!app.sel.some(x=>x.idx===app.cursor)){
-    const empty=s.board.findIndex(c=>!c);if(empty>=0)app.cursor=empty;
-  }
   const all=s.all_players||s.players,seat=p=>SEATS[all.indexOf(p)%4];
   (view||s.board).forEach((c,i)=>{
     const el=app.cells[i];
@@ -1053,7 +1050,7 @@ function render(){
   else if(myTurn){const sd=x=>x.side?"白":"黑";
     if(s.status==="setup")title=`輪到你設置王牌（已選 ${app.sel.length}/2${app.sel.length?"："+app.sel.map(x=>coord(x.idx)+sd(x)).join("、"):""}）`;
     else if(app.sel.length)title=`預備放置 ${coord(app.sel[0].idx)}（${sd(app.sel[0])}），${touch?"按下方按鈕確認":"按 Enter 確認"}`;
-    else if(app.kb)title=`預備放置 ${coord(app.cursor)}（${app.side?"白":"黑"}），空白鍵換面，Enter 放置`;
+    else if(app.kb)title=s.board[app.cursor]?`游標 ${coord(app.cursor)} 已有牌，方向鍵繼續移動`:`預備放置 ${coord(app.cursor)}（${app.side?"白":"黑"}），空白鍵換面，Enter 放置`;
     else title=app.online?"輪到你出牌":`輪到 ${me} 出牌`}
   else title=`現在是 ${cur(s)} 的回合`;
   ban.style.setProperty("--c",active?seat(cur(s)):"var(--brass)");
@@ -1150,7 +1147,7 @@ async function act(fn){
   const s=structuredClone(app.st),r=fn(s);
   if(!r[0]){toast(r[1]);app.busy=false;return}
   const next=r[2]||s;
-  try{if(app.online)await app.db.set(app.key,next);soundForChange(app.st,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;trackPrev(next);trackHistory(next)}
+  try{if(app.online)await app.db.set(app.key,next);soundForChange(app.st,next);app.st=next;app.last=JSON.stringify(next);app.sel=[];app.viewPrev=null;app.kb=false;trackPrev(next);trackHistory(next)}
   catch(e){toast(e.message)}
   app.busy=false;render();scheduleNpc();
 }
@@ -1208,7 +1205,7 @@ async function poll(){
       else{
         app.fail=0;setConn("ok","已連線");
         const j=JSON.stringify(s);
-        if(j!==app.last&&!app.busy){app.last=j;soundForChange(app.st,s);app.st=s;trackPrev(s);trackHistory(s);render()}
+        if(j!==app.last&&!app.busy){app.last=j;soundForChange(app.st,s);app.kb=false;app.st=s;trackPrev(s);trackHistory(s);render()}
       }
     }catch(e){app.fail++;setConn("err",`連線異常 (${Math.min(app.fail,MAX_FAIL)}/${MAX_FAIL})`)}
   }
@@ -1315,7 +1312,15 @@ document.addEventListener("keydown",e=>{
   const dirs={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
   if(dirs[e.key]){
     if(!myTurn)return;
-    e.preventDefault();app.kb=true;if(s.status==="playing")app.sel=[];app.cursor=moveCursor(app.cursor,dirs[e.key]);render();
+    e.preventDefault();
+    if(!app.kb){
+      app.kb=true;
+      if(s.board[app.cursor]){const empty=s.board.findIndex(c=>!c);if(empty>=0)app.cursor=empty}
+    }else{
+      if(s.status==="playing")app.sel=[];
+      app.cursor=moveCursor(app.cursor,dirs[e.key]);
+    }
+    render();
     const el=app.cells[app.cursor];if(el&&!el.disabled)el.focus({preventScroll:true});
     return;
   }

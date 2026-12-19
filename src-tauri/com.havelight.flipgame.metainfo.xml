@@ -20,6 +20,7 @@
     <category>BoardGame</category>
   </categories>
   <releases>
+    <release version="0.6.1" date="2026-12-19"/>
     <release version="0.6.0" date="2026-12-19"/>
   </releases>
   <provides><binary>flipgame-app</binary></provides>
