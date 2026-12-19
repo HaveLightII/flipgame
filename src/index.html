@@ -6,14 +6,14 @@
 <title>翻牌</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{--t1:#16363d;--t2:#0e2429;--ivory:#f2ecdf;--ivory2:#cfc6b0;--ink:#14171c;--ink2:#343b46;--brass:#c8a24a;--tx:#e8e4d8;--mu:#97b0ae;--line:#2c5058;--bad:#e0795f;--cell:min(18.5vw,104px);--ok:#8fd6b0;--onacc:#1b1a14;--pan:rgba(0,0,0,.22);--cr:10px;--ar:1.2;--tg0:#f2ecdf;--tg1:#14171c;--edge0:var(--ink2);--edge1:var(--ivory2);--bg:radial-gradient(120% 90% at 50% 0,var(--t1),var(--t2));--face0:radial-gradient(circle at 50% 50%,var(--ink2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ink);--face1:radial-gradient(circle at 50% 50%,var(--ivory2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ivory)}
+:root{--t1:#16363d;--t2:#0e2429;--ivory:#f2ecdf;--ivory2:#cfc6b0;--ink:#14171c;--ink2:#343b46;--brass:#c8a24a;--tx:#e8e4d8;--mu:#b7cdc9;--line:#4a7a84;--bad:#f0957c;--cell:min(18.5vw,104px);--ok:#8fd6b0;--onacc:#1b1a14;--pan:rgba(0,0,0,.22);--cr:10px;--ar:1.2;--tg0:#f2ecdf;--tg1:#14171c;--edge0:#6b7a86;--edge1:#8f8672;--bg:radial-gradient(120% 90% at 50% 0,var(--t1),var(--t2));--face0:radial-gradient(circle at 50% 50%,var(--ink2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ink);--face1:radial-gradient(circle at 50% 50%,var(--ivory2) 0 3px,transparent 4px) 0 0/16px 16px,var(--ivory)}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--tx);min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
 h1,h2,.serif{font-family:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU",Georgia,serif;margin:0}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;padding:14px clamp(16px,4vw,40px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:14px}
 .brand h1{font-size:28px;letter-spacing:.12em}
@@ -30,7 +30,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
 main{padding:clamp(20px,4vw,48px) clamp(16px,4vw,40px);max-width:1080px;margin:auto}
 .lead{font-family:"Noto Serif TC","Songti TC",serif;font-size:clamp(20px,3vw,28px);line-height:1.5;max-width:30em;margin:0 0 28px}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.panel{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,.25);padding:24px;display:flex;flex-direction:column;gap:12px}
 .panel h2{font-size:24px}
 .sub{margin:-8px 0 4px;color:var(--mu);font-size:14px}
 label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu)}
@@ -47,7 +47,7 @@ input,select{min-width:0;background:var(--t2);border:1px solid var(--line);borde
 .alt:disabled{opacity:.45}
 .note{min-height:1.6em;color:var(--bad);margin:14px 0 0}
 .layout{display:grid;grid-template-columns:auto minmax(280px,360px);gap:32px;justify-content:center;align-items:start}
-.board{display:grid;grid-template-columns:24px repeat(4,var(--cell));gap:8px;align-items:center;justify-items:center;padding:16px;background:var(--pan);border:1px solid var(--line);border-radius:16px}
+.board{display:grid;grid-template-columns:24px repeat(4,var(--cell));gap:8px;align-items:center;justify-items:center;padding:16px;background:var(--pan);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.08)}
 .lab{color:var(--mu);font-size:14px}
 .cell{position:relative;width:var(--cell);height:calc(var(--cell)*var(--ar));padding:0;background:none;border:1.5px dashed var(--line);border-radius:calc(var(--cr) + 2px);perspective:600px}
 .cell.can:hover{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 12%,transparent)}
@@ -86,6 +86,10 @@ aside{display:flex;flex-direction:column;gap:16px}
 .chip.c0 i{background:var(--ink);border:1px solid var(--ink2)}.chip.c1 i{background:var(--ivory);border:1px solid var(--edge1)}
 .chip[aria-pressed=true]{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 14%,transparent)}
 .hint{margin:0;color:var(--mu);font-size:14px}
+.stats{width:100%;border-collapse:collapse;font-size:14px}
+.stats th,.stats td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+.stats th{background:var(--pan);color:var(--tx)}
+.stats td:first-child,.stats th:first-child{text-align:left;font-weight:700}
 .over{text-align:center;padding:18px;border:1px solid var(--brass);border-radius:12px}
 .over h2{font-size:26px;margin-bottom:10px}
 dialog{background:var(--t2);color:var(--tx);border:1px solid var(--brass);border-radius:14px;max-width:560px;padding:24px 28px}
@@ -94,14 +98,14 @@ dialog h2{margin-bottom:10px}dialog ol{padding-left:1.3em;margin:0 0 14px}dialog
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--bad);color:var(--onacc);padding:8px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 .topr select{background:var(--t2);color:var(--tx);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
-html[data-theme=go]{--t1:#7a5230;--t2:#3b2512;--ink:#111;--ink2:#444;--ivory:#f4f1e8;--ivory2:#cfc9b8;--brass:#f0c15a;--tx:#f5ead6;--mu:#d2b894;--line:#8a6338;--bad:#ff8a6b;--ok:#b8e08a;--onacc:#2a1a0a;--pan:rgba(30,16,6,.35);--cr:50%;--ar:1;--tg0:#f4f1e8;--tg1:#111;--edge0:#000;--edge1:#a8a290;--face0:radial-gradient(circle at 35% 30%,#5e5e5e,#1a1a1a 55%,#000);--face1:radial-gradient(circle at 35% 30%,#fff,#e8e3d4 60%,#bdb7a4)}
+html[data-theme=go]{--t1:#6b4423;--t2:#2e1c0d;--ink:#111;--ink2:#444;--ivory:#f4f1e8;--ivory2:#cfc9b8;--brass:#f0c15a;--tx:#f5ead6;--mu:#ecd9b8;--line:#c49a63;--bad:#ffb199;--ok:#b8e08a;--onacc:#2a1a0a;--pan:rgba(30,16,6,.35);--cr:50%;--ar:1;--tg0:#f4f1e8;--tg1:#111;--edge0:#7a6a55;--edge1:#8a7f68;--face0:radial-gradient(circle at 35% 30%,#5e5e5e,#1a1a1a 55%,#000);--face1:radial-gradient(circle at 35% 30%,#fff,#e8e3d4 60%,#bdb7a4)}
 html[data-theme=go] .board{background:repeating-linear-gradient(90deg,#00000014 0 2px,transparent 2px 9px),rgba(224,170,96,.2)}
-html[data-theme=neon]{--t1:#14163a;--t2:#070813;--ink:#04050b;--ink2:#1d2a3c;--ivory:#eaf3ff;--ivory2:#9fb4ff;--brass:#3de0c8;--tx:#e6ecff;--mu:#8e9ad0;--line:#27306b;--bad:#ff6b8f;--ok:#3de0c8;--onacc:#04120f;--cr:8px;--tg0:#eaf3ff;--tg1:#04050b;--edge0:#3de0c8;--edge1:#b98cff;--face0:repeating-linear-gradient(45deg,#0d3144 0 2px,transparent 2px 9px),#04050b;--face1:repeating-linear-gradient(45deg,#cbd7ff 0 2px,transparent 2px 9px),#eaf3ff}
+html[data-theme=neon]{--t1:#14163a;--t2:#070813;--ink:#04050b;--ink2:#1d2a3c;--ivory:#eaf3ff;--ivory2:#9fb4ff;--brass:#3de0c8;--tx:#e6ecff;--mu:#b3bdf0;--line:#4a55a8;--bad:#ff8fab;--ok:#3de0c8;--onacc:#04120f;--cr:8px;--tg0:#eaf3ff;--tg1:#04050b;--edge0:#3de0c8;--edge1:#b98cff;--face0:repeating-linear-gradient(45deg,#0d3144 0 2px,transparent 2px 9px),#04050b;--face1:repeating-linear-gradient(45deg,#cbd7ff 0 2px,transparent 2px 9px),#eaf3ff}
 html[data-theme=neon] .f0{box-shadow:0 0 12px color-mix(in srgb,#3de0c8 45%,transparent)}
-html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--ivory:#fff;--ivory2:#c3cad3;--brass:#3a47a8;--tx:#1d2330;--mu:#566070;--line:#b9c3cc;--bad:#b3341f;--ok:#1d7a4d;--onacc:#fff;--pan:rgba(255,255,255,.65);--cr:6px;--tg0:#fff;--tg1:#23262e;--edge0:#0e1015;--edge1:#b4bcc7;--face0:repeating-linear-gradient(0deg,#ffffff10 0 1px,transparent 1px 6px),linear-gradient(#2c303a,#1c1f26);--face1:repeating-linear-gradient(0deg,#e6eaef 0 1px,transparent 1px 6px),#fff}
+html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--ivory:#fff;--ivory2:#c3cad3;--brass:#3a47a8;--tx:#1d2330;--mu:#424c5c;--line:#8d9aa8;--bad:#9c2a18;--ok:#1d7a4d;--onacc:#fff;--pan:rgba(255,255,255,.65);--cr:6px;--tg0:#fff;--tg1:#23262e;--edge0:#0e1015;--edge1:#7e8a99;--face0:repeating-linear-gradient(0deg,#ffffff10 0 1px,transparent 1px 6px),linear-gradient(#2c303a,#1c1f26);--face1:repeating-linear-gradient(0deg,#e6eaef 0 1px,transparent 1px 6px),#fff}
 html{color-scheme:dark}
 html[data-theme=paper]{color-scheme:light}
-html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--ivory:#e9e6df;--ivory2:#a9a59a;--brass:#7aa2f7;--tx:#e6e6ea;--mu:#9a9aa8;--line:#34363f;--bad:#ff7b72;--ok:#7ee0a0;--onacc:#0b1020;--pan:rgba(255,255,255,.04);--cr:10px;--edge0:#5d6270;--edge1:#a9a59a;--face0:repeating-linear-gradient(135deg,#ffffff08 0 2px,transparent 2px 8px),linear-gradient(145deg,#2a2d35,#14161b);--face1:repeating-linear-gradient(135deg,#00000008 0 2px,transparent 2px 8px),linear-gradient(145deg,#f1eee8,#d6d2c7)}
+html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--ivory:#e9e6df;--ivory2:#a9a59a;--brass:#7aa2f7;--tx:#e6e6ea;--mu:#bcbcc8;--line:#5a5e6e;--bad:#ff9d94;--ok:#7ee0a0;--onacc:#0b1020;--pan:rgba(255,255,255,.04);--cr:10px;--edge0:#8a90a0;--edge1:#8f8b80;--face0:repeating-linear-gradient(135deg,#ffffff08 0 2px,transparent 2px 8px),linear-gradient(145deg,#2a2d35,#14161b);--face1:repeating-linear-gradient(135deg,#00000008 0 2px,transparent 2px 8px),linear-gradient(145deg,#f1eee8,#d6d2c7)}
 [hidden]{display:none!important}
 @media(max-width:860px){
 .modes{grid-template-columns:minmax(0,1fr)}
@@ -305,7 +309,8 @@ function prevCacheUpdate(cache,s){
   return{prev,last:board,moves,status:s.status};
 }
 
-const NPC_LEVELS=["easy","normal","hard","expert"],NPC_DEPTH={hard:4,expert:5},EASY_RANDOM_RATE=.35;
+const NPC_LEVELS=["easy","normal","hard","expert"],EASY_RANDOM_RATE=.35;
+const searchDepth=(level,empties)=>level==="expert"?(empties<=9?6:4):(empties<=10?4:3);
 const NEIGHBORS=Array.from({length:16},(_,i)=>[i>3?i-4:-1,i<12?i+4:-1,i%4?i-1:-1,i%4<3?i+1:-1].filter(j=>j>=0));
 const nowMs=()=>globalThis.performance?.now?performance.now():Date.now();
 function completedCells(board){
@@ -429,6 +434,14 @@ function* alphaBeta(sim,me,depth,alpha,beta,clock){
   if(sim.over)return terminalValue(sim,me);
   if(!depth)return evaluateSim(sim,me);
   if((++clock.nodes&255)===0&&nowMs()-clock.last>=6){yield;clock.last=nowMs()}
+  const key=depth+"|"+sim.turn+"|"+sim.b.join(",")+"|"+sim.k.map(x=>x?1:0).join("")+"|"+sim.sc+"|"+sim.kh+"|"+sim.kt+"|"+sim.last;
+  const hit=clock.tt?.get(key);
+  if(hit){
+    if(hit.flag===0)return hit.value;
+    if(hit.flag===1)alpha=Math.max(alpha,hit.value);else beta=Math.min(beta,hit.value);
+    if(alpha>=beta)return hit.value;
+  }
+  const alpha0=alpha,beta0=beta;
   const curPlayer=sim.current(),maximizing=curPlayer===me;
   let value=maximizing?-1e9:1e9;
   for(const[idx,side]of orderedMoves(sim)){
@@ -438,6 +451,7 @@ function* alphaBeta(sim,me,depth,alpha,beta,clock){
     else{value=Math.min(value,v);beta=Math.min(beta,value)}
     if(alpha>=beta)break;
   }
+  clock.tt?.set(key,{value,flag:value<=alpha0?2:value>=beta0?1:0});
   return value;
 }
 function* searchMove(sim,me,depth,rng,clock){
@@ -458,13 +472,13 @@ function requireTurn(state,me,status){
 function* chooseMoveGen(state,me,level,rng){
   if(!NPC_LEVELS.includes(level))throw new Error(`未知的難度: ${level}`);
   requireTurn(state,me,"playing");
-  const sim=Sim.fromState(state),seat=sim.current(),clock={nodes:0,last:nowMs()};
+  const sim=Sim.fromState(state),seat=sim.current(),clock={nodes:0,last:nowMs(),tt:new Map()};
   if(!emptyMoves(sim).length)throw new Error("沒有可落子的空格");
   let move;
   if(sim.n>2||level==="normal")move=yield*greedyMove(sim,seat,rng,clock);
   else if(level==="easy"&&rng()<EASY_RANDOM_RATE){const moves=emptyMoves(sim);move=moves[Math.floor(rng()*moves.length)]}
   else if(level==="easy")move=yield*greedyMove(sim,seat,rng,clock);
-  else move=yield*searchMove(sim,seat,emptyMoves(sim).length>20?NPC_DEPTH[level]-1:NPC_DEPTH[level],rng,clock);
+  else move=yield*searchMove(sim,seat,searchDepth(level,emptyMoves(sim).length/2),rng,clock);
   return{idx:move[0],side:move[1]};
 }
 function chooseMove(state,me,level="normal",rng=Math.random){
@@ -604,10 +618,6 @@ function reviewSummary(hist,evals){
   const result=hist.result;
   const parts=[];
   if(result)parts.push(result.draw?"本局和局":`${result.winner} 獲勝`);
-  for(const p of hist.players){
-    const c=counts[p];
-    parts.push(`${p}：最佳 ${c["最佳"]}、良好 ${c["良好"]}、失誤 ${c["失誤"]}、嚴重失誤 ${c["嚴重失誤"]}，平均價值損失 ${c.avgLoss.toFixed(1)}`);
-  }
   if(turning&&turning.loss>3)parts.push(`轉捩點為第 ${turning.index} 手 ${turning.player} ${coord(turning.move.idx)}${sideText(turning.move.side)}，價值損失 ${turning.loss}`);
   const worst=Math.max(...hist.players.map(p=>counts[p].avgLoss));
   parts.push(worst<=1?"總評：雙方著法接近專家水準":worst<=3?"總評：整體穩定，少數著法可再斟酌":"總評：關鍵著法的價值損失較大，建議複盤轉捩點");
@@ -800,6 +810,15 @@ async function openReview(hist){
   }
   if(app.review&&app.review.hist===hist){app.review.done=true;render()}
 }
+function statsTable(hist,summary){
+  const labels=["最佳","良好","失誤","嚴重失誤"];
+  const head=h("tr",{},h("th",{},"玩家"),...labels.map(l=>h("th",{},l)),h("th",{},"平均損失"));
+  const rows=hist.players.map(p=>{
+    const c=summary.counts[p];
+    return h("tr",{},h("td",{},p),...labels.map(l=>h("td",{},String(c[l]))),h("td",{},c.avgLoss.toFixed(1)));
+  });
+  return h("table",{class:"stats"},h("thead",{},head),h("tbody",{},...rows));
+}
 function winrateChart(hist,winrates,index){
   const w=320,hh=90,pad=8;
   const x=i=>pad+(w-2*pad)*(winrates.length<=1?0:i/(winrates.length-1));
@@ -924,7 +943,7 @@ function render(){
     const summary=r.evals.filter(Boolean).length?reviewSummary(r.hist,r.evals):null;
     const chart=summary?winrateChart(r.hist,summary.winrates,r.index):null;
     ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp),
-      ...(summary?[h("p",{class:"hint"},`${r.hist.players[0]} 勝率變動`),chart,h("p",{class:"hint"},summary.comment)]:[])));
+      ...(summary?[h("p",{class:"hint"},`${r.hist.players[0]} 勝率變動`),chart,statsTable(r.hist,summary),h("p",{class:"hint"},summary.comment)]:[])));
   }else if(s.status==="finished"){
     ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn),h("div",{class:"row"},h("button",{class:"alt",id:"bExport"},"匯出對局紀錄"),h("button",{class:"alt",id:"bReview"},"對局回顧"))));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);

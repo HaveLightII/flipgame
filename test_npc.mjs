@@ -221,15 +221,27 @@ test("本機大廳每個座位都有類型與難度，預設座位2為 NPC", () 
   assert.match(html, /400\+Math\.random\(\)\*400/);
 });
 
-test("App 版號一致為 0.5.1", () => {
+test("專家不放水：expertFailure 第 6 手局面選 B1 而非 D3／D4", () => {
+  const board = Array(16).fill(null);
+  const set = (c, s, king = false) => { board[(c.charCodeAt(0) - 65) + (Number(c[1]) - 1) * 4] = { side: s, king }; };
+  set("C1", 1); set("D1", 1); set("C2", 1); set("D2", 0, true);
+  set("B3", 1); set("C3", 1); set("A4", 0, true);
+  const state = { status: "playing", players: ["牧臨", "NPC"], turn_index: 1, board,
+    scores: { "牧臨": 0, NPC: 0 }, kings_held: { "牧臨": 0, NPC: 0 },
+    kings_taken_count: 0, last_score: { "牧臨": -1, NPC: -1 }, moves: 5 };
+  const move = api.chooseMove(state, "NPC", "expert", rng32(1));
+  assert.equal(move.idx, 1);
+});
+
+test("App 版號一致為 0.5.2", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.5.1");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.5.2");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.5.1");
-  assert.equal(lock.packages[""].version, "0.5.1");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.1");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.1"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.1"/);
+  assert.equal(lock.version, "0.5.2");
+  assert.equal(lock.packages[""].version, "0.5.2");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.2");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.2"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.2"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {

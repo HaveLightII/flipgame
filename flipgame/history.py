@@ -252,10 +252,12 @@ def reviewLines(hist):
             + ("，與本手相同" if same else f"，價值損失 {ev['loss']}")
             + f"。{score}。")
     summary = reviewSummary(hist, evals)
-    lines.append("評等統計：" + "；".join(
-        f"{p} 最佳 {summary['counts'][p]['最佳']}、良好 {summary['counts'][p]['良好']}、"
-        f"失誤 {summary['counts'][p]['失誤']}、嚴重失誤 {summary['counts'][p]['嚴重失誤']}"
-        for p in hist["players"]))
+    lines.append("評等統計")
+    lines.append("玩家 | 最佳 | 良好 | 失誤 | 嚴重失誤 | 平均損失")
+    for p in hist["players"]:
+        c = summary["counts"][p]
+        lines.append(f"{p} | {c['最佳']} | {c['良好']} | {c['失誤']} | "
+                     f"{c['嚴重失誤']} | {c['avgLoss']:.1f}")
     lines.extend(winrateChartLines(hist, summary["winrates"]))
     lines.append(summary["comment"])
     return lines
@@ -293,10 +295,6 @@ def reviewSummary(hist, evals):
     result = hist.get("result")
     if result:
         parts.append("本局和局" if result["draw"] else f"{result['winner']} 獲勝")
-    for p in hist["players"]:
-        c = counts[p]
-        parts.append(f"{p}：最佳 {c['最佳']}、良好 {c['良好']}、失誤 {c['失誤']}、"
-                     f"嚴重失誤 {c['嚴重失誤']}，平均價值損失 {c['avgLoss']:.1f}")
     if turning and turning["loss"] > 3:
         move = turning["move"]
         parts.append(f"轉捩點為第 {turning['index']} 手 {turning['player']} "

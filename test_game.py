@@ -739,6 +739,19 @@ class NpcRulesTest(unittest.TestCase):
             self.assertSame(state, sim, names)
         return state
 
+    def test_expert_failure_position_chooses_b1(self):
+        board = [None] * 16
+        def setc(c, s, king=False):
+            board[(ord(c[0]) - 65) + (int(c[1]) - 1) * 4] = {"side": s, "king": king}
+        setc("C1", 1); setc("D1", 1); setc("C2", 1); setc("D2", 0, True)
+        setc("B3", 1); setc("C3", 1); setc("A4", 0, True)
+        state = {"status": "playing", "players": ["牧臨", "NPC"], "turn_index": 1,
+                 "board": board, "scores": {"牧臨": 0, "NPC": 0},
+                 "kings_held": {"牧臨": 0, "NPC": 0}, "kings_taken_count": 0,
+                 "last_score": {"牧臨": -1, "NPC": -1}, "moves": 5}
+        move = npc.chooseMove(state, "NPC", "expert", random.Random(1))
+        self.assertEqual(move["idx"], 1)
+
     def testSimMatchesGameManagerTwoPlayers(self):
         for seed in range(60):
             self.playRandomGame(2, seed)
@@ -898,7 +911,7 @@ class HistoryTest(unittest.TestCase):
         self.assertIn("best", ev)
         self.assertGreaterEqual(ev["loss"], 0)
         lines = history.reviewLines(parsed)
-        self.assertEqual(len(lines), len(hist["moves"]) + 9)
+        self.assertEqual(len(lines), len(hist["moves"]) + 12)
         self.assertTrue(any("評等統計" in line for line in lines))
         self.assertTrue(any("勝率變動" in line for line in lines))
         self.assertTrue(any("總評" in line for line in lines))
@@ -949,11 +962,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.5.1")
+        self.assertEqual(main.__version__, "0.5.2")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.1")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.2")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)

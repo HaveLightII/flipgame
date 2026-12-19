@@ -5,7 +5,10 @@
 import random
 
 LEVELS = ("easy", "normal", "hard", "expert")
-SEARCH_DEPTH = {"hard": 4, "expert": 5}
+def searchDepth(level, empties):
+    if level == "expert":
+        return 6 if empties <= 9 else 4
+    return 4 if empties <= 10 else 3
 EASY_RANDOM_RATE = 0.35
 
 GRID_CELLS = 16
@@ -232,18 +235,34 @@ def greedyMove(sim, me, rng):
     return best
 
 
-def alphaBeta(sim, me, depth, alpha, beta):
+def alphaBeta(sim, me, depth, alpha, beta, tt=None):
     if sim.over:
         return terminalValue(sim, me)
     if depth == 0:
         return evaluate(sim, me)
+    key = None
+    if tt is not None:
+        key = (depth, sim.turn, tuple(sim.b), tuple(sim.k), tuple(sim.sc),
+               tuple(sim.kh), sim.kt, tuple(sim.last))
+        hit = tt.get(key)
+        if hit is not None:
+            value, flag = hit
+            if flag == 0:
+                return value
+            if flag == 1:
+                alpha = max(alpha, value)
+            else:
+                beta = min(beta, value)
+            if alpha >= beta:
+                return value
+    alpha0, beta0 = alpha, beta
     cur = sim.current()
     maximizing = cur == me
     value = -1e9 if maximizing else 1e9
     for idx, side in orderedMoves(sim):
         c = sim.clone()
         c.play(cur, idx, side)
-        v = alphaBeta(c, me, depth - 1, alpha, beta)
+        v = alphaBeta(c, me, depth - 1, alpha, beta, tt)
         if maximizing:
             value = max(value, v)
             alpha = max(alpha, value)
@@ -252,6 +271,8 @@ def alphaBeta(sim, me, depth, alpha, beta):
             beta = min(beta, value)
         if alpha >= beta:
             break
+    if tt is not None:
+        tt[key] = (value, 2 if value <= alpha0 else 1 if value >= beta0 else 0)
     return value
 
 
@@ -261,10 +282,11 @@ def searchMove(sim, me, depth, rng):
     best = None
     bestValue = -1e9
     alpha = -1e9
+    tt = {}
     for idx, side in moves:
         c = sim.clone()
         c.play(me, idx, side)
-        v = alphaBeta(c, me, depth - 1, alpha, 1e9) + rng.random() * SEARCH_NOISE
+        v = alphaBeta(c, me, depth - 1, alpha, 1e9, tt) + rng.random() * SEARCH_NOISE
         if v > bestValue:
             bestValue, best = v, (idx, side)
         alpha = max(alpha, bestValue - ROOT_WINDOW)
@@ -293,8 +315,8 @@ def chooseMove(state, me, level="normal", rng=None):
         level = "normal"
     if level == "easy" and rng.random() < EASY_RANDOM_RATE:
         idx, side = randomMove(sim, rng)
-    elif level in SEARCH_DEPTH:
-        depth = SEARCH_DEPTH[level] - (1 if len(emptyMoves(sim)) > 20 else 0)
+    elif level in ("hard", "expert"):
+        depth = searchDepth(level, len(emptyMoves(sim)) // 2)
         idx, side = searchMove(sim, seat, depth, rng)
     else:
         idx, side = greedyMove(sim, seat, rng)
