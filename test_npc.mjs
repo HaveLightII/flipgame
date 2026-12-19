@@ -11,7 +11,7 @@ const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
 const context = vm.createContext({ DECIDE: decide, performance, setTimeout, structuredClone });
 const api = vm.runInContext(
   html.slice(start, end) +
-    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor,historyText,parseHistory,replayHistory,evaluateMove,historyObserve})",
+    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor,historyText,parseHistory,replayHistory,evaluateMove,historyObserve,reviewSummary})",
   context,
 );
 
@@ -221,15 +221,15 @@ test("本機大廳每個座位都有類型與難度，預設座位2為 NPC", () 
   assert.match(html, /400\+Math\.random\(\)\*400/);
 });
 
-test("App 版號一致為 0.5.0", () => {
+test("App 版號一致為 0.5.1", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.5.0");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.5.1");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.5.0");
-  assert.equal(lock.packages[""].version, "0.5.0");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.0");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.0"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.0"/);
+  assert.equal(lock.version, "0.5.1");
+  assert.equal(lock.packages[""].version, "0.5.1");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.1");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.1"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.1"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
@@ -322,5 +322,9 @@ test("對局紀錄匯出、匯入、重播與回顧評估", () => {
   assert.equal(replay.states.length, hist.moves.length + 1);
   const ev = api.evaluateMove(replay.states[0], parsed.moves[0]);
   assert.ok(ev.best && ev.loss >= 0 && ev.label);
+  const summary = api.reviewSummary(parsed, parsed.moves.map((m, i) => api.evaluateMove(replay.states[i], m)));
+  assert.equal(summary.winrates.length, parsed.moves.length + 1);
+  assert.ok(summary.comment.includes("總評"));
+  for (const p of parsed.players) assert.ok(summary.counts[p].total > 0);
   assert.throws(() => api.parseHistory("hello"), /不是 flipgame 對局紀錄/);
 });

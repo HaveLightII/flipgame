@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.5.0"
+version = "0.5.1"
 description = "A Tauri App"
 authors = ["HaveLightII"]
 license = "GPL-3.0-or-later"
@@ -23,3 +23,5 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-fs = "2.7.1"

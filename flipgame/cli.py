@@ -1424,7 +1424,9 @@ class FlipTui:
         index, message = 0, ""
         while True:
             state = states[index]
-            info = lines[index] if index < len(lines) else ""
+            info = lines[index] if index < len(hist["moves"]) + 1 else ""
+            if index >= len(hist["moves"]):
+                info = "；".join(lines[len(hist["moves"]) + 1:])
             self.drawGame(gm, state, name, f"對局回顧 第 {index}/{len(hist['moves'])} 手",
                           5, 0, [], message or info, viewBoard=state["board"],
                           footerText="←／→ 或 h／l 逐步回顧，e 匯出紀錄，q 返回")

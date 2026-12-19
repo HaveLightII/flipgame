@@ -582,6 +582,37 @@ function evaluateMove(state,chosen){
   const loss=Math.max(0,bestValue-(chosenValue??bestValue));
   return{best,bestValue,chosenValue,loss,label:reviewLabel(loss),depth};
 }
+function winrateFromValue(value){
+  if(value>=1000)return 1;
+  if(value<=-1000)return 0;
+  return 1/(1+Math.exp(-value/6));
+}
+function reviewSummary(hist,evals){
+  const labels=["最佳","良好","失誤","嚴重失誤"];
+  const counts={};
+  for(const p of hist.players)counts[p]={total:0,loss:0,...Object.fromEntries(labels.map(l=>[l,0]))};
+  const winrates=[0.5];
+  let turning=null;
+  hist.moves.forEach((m,i)=>{
+    const ev=evals[i];if(!ev)return;
+    const c=counts[m.player];c.total++;c[ev.label]++;c.loss+=ev.loss;
+    const value=m.player===hist.players[0]?ev.chosenValue:-ev.chosenValue;
+    winrates.push(winrateFromValue(value));
+    if(!turning||ev.loss>turning.loss)turning={index:i+1,player:m.player,loss:ev.loss,move:m};
+  });
+  for(const p of hist.players)counts[p].avgLoss=counts[p].total?counts[p].loss/counts[p].total:0;
+  const result=hist.result;
+  const parts=[];
+  if(result)parts.push(result.draw?"本局和局":`${result.winner} 獲勝`);
+  for(const p of hist.players){
+    const c=counts[p];
+    parts.push(`${p}：最佳 ${c["最佳"]}、良好 ${c["良好"]}、失誤 ${c["失誤"]}、嚴重失誤 ${c["嚴重失誤"]}，平均價值損失 ${c.avgLoss.toFixed(1)}`);
+  }
+  if(turning&&turning.loss>3)parts.push(`轉捩點為第 ${turning.index} 手 ${turning.player} ${coord(turning.move.idx)}${sideText(turning.move.side)}，價值損失 ${turning.loss}`);
+  const worst=Math.max(...hist.players.map(p=>counts[p].avgLoss));
+  parts.push(worst<=1?"總評：雙方著法接近專家水準":worst<=3?"總評：整體穩定，少數著法可再斟酌":"總評：關鍵著法的價值損失較大，建議複盤轉捩點");
+  return{counts,winrates,turning,comment:parts.join("。")+"。"};
+}
 function inferMove(prev,next){
   if(!prev||prev.status!=="playing")return null;
   const player=cur(prev);
@@ -732,16 +763,29 @@ function trackHistory(s){
   app.hist=historyObserve(app.hist,app.histPrev,s,app.online?"連線":"單機");
   app.histPrev=structuredClone(s);
 }
-function exportHistory(){
+async function exportHistory(){
   if(!app.hist||!app.hist.moves.length)return toast("尚無可匯出的對局紀錄");
-  const blob=new Blob([historyText(app.hist)],{type:"text/plain;charset=utf-8"});
-  const a=document.createElement("a");
+  const text=historyText(app.hist);
   const d=new Date(),pad=n=>String(n).padStart(2,"0");
+  const name=`flipgame-history-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.txt`;
+  const done=()=>toast(app.hist.partial?"已匯出紀錄（不完整：中途加入或錯過著法）":"已匯出對局紀錄");
+  const tauri=window.__TAURI__;
+  if(tauri?.dialog?.save&&tauri?.fs?.writeTextFile){
+    try{
+      const path=await tauri.dialog.save({defaultPath:name,filters:[{name:"文字檔",extensions:["txt"]}]});
+      if(!path)return toast("已取消匯出");
+      await tauri.fs.writeTextFile(path,text);
+      done();
+    }catch(e){toast("匯出失敗："+(e?.message||e))}
+    return;
+  }
+  const blob=new Blob([text],{type:"text/plain;charset=utf-8"});
+  const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
-  a.download=`flipgame-history-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.txt`;
+  a.download=name;
   document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  toast(app.hist.partial?"已匯出紀錄（不完整：中途加入或錯過著法）":"已匯出對局紀錄");
+  done();
 }
 async function openReview(hist){
   let replay;
@@ -755,6 +799,24 @@ async function openReview(hist){
     if(i%4===3){render();await new Promise(r=>setTimeout(r,0))}
   }
   if(app.review&&app.review.hist===hist){app.review.done=true;render()}
+}
+function winrateChart(hist,winrates,index){
+  const w=320,hh=90,pad=8;
+  const x=i=>pad+(w-2*pad)*(winrates.length<=1?0:i/(winrates.length-1));
+  const y=v=>pad+(hh-2*pad)*(1-v);
+  const pts=winrates.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox",`0 0 ${w} ${hh}`);svg.setAttribute("role","img");
+  svg.setAttribute("aria-label",`${hist.players[0]} 勝率變動圖`);
+  svg.style.width="100%";svg.style.height="auto";
+  const mk=(tag,attrs)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e};
+  svg.append(mk("line",{x1:pad,y1:y(0.5),x2:w-pad,y2:y(0.5),stroke:"currentColor","stroke-dasharray":"4 4",opacity:".5"}));
+  svg.append(mk("polyline",{points:pts,fill:"none",stroke:"var(--brass)","stroke-width":"2"}));
+  if(index<winrates.length)svg.append(mk("circle",{cx:x(index),cy:y(winrates[index]),r:"4",fill:"var(--brass)"}));
+  const label=mk("text",{x:pad,y:12,"font-size":"11",fill:"currentColor"});
+  label.textContent=`${hist.players[0]} ${Math.round((winrates[index]??0.5)*100)}%`;
+  svg.append(label);
+  return svg;
 }
 function reviewInfo(){
   const r=app.review,i=r.index;
@@ -859,7 +921,10 @@ function render(){
     close.onclick=()=>{app.review=null;if(app.st&&app.st.status==="finished")render();else leave()};
     const exp=h("button",{class:"alt"},"匯出紀錄");
     exp.onclick=()=>{const keep=app.hist;app.hist=r.hist;exportHistory();app.hist=keep};
-    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp)));
+    const summary=r.evals.filter(Boolean).length?reviewSummary(r.hist,r.evals):null;
+    const chart=summary?winrateChart(r.hist,summary.winrates,r.index):null;
+    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp),
+      ...(summary?[h("p",{class:"hint"},`${r.hist.players[0]} 勝率變動`),chart,h("p",{class:"hint"},summary.comment)]:[])));
   }else if(s.status==="finished"){
     ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn),h("div",{class:"row"},h("button",{class:"alt",id:"bExport"},"匯出對局紀錄"),h("button",{class:"alt",id:"bReview"},"對局回顧"))));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);

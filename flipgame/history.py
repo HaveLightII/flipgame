@@ -237,8 +237,10 @@ def reviewLines(hist):
     states, _ = replayHistory(hist)
     lines = [f"王牌設置：{hist['setupBy']} " + "、".join(
         coord(k["idx"]) + sideText(k["side"]) for k in hist["kings"])]
+    evals = []
     for i, move in enumerate(hist["moves"], 1):
         ev = evaluateMove(states[i - 1], move)
+        evals.append(ev)
         after = states[i]
         score = "、".join(f"{p} {after['scores'].get(p, 0)} 分/{after['kings_held'].get(p, 0)} 王"
                            for p in hist["players"])
@@ -249,4 +251,68 @@ def reviewLines(hist):
             f" 本手價值 {ev['chosenValue']}，專家建議 {best}（價值 {ev['bestValue']}）"
             + ("，與本手相同" if same else f"，價值損失 {ev['loss']}")
             + f"。{score}。")
+    summary = reviewSummary(hist, evals)
+    lines.append("評等統計：" + "；".join(
+        f"{p} 最佳 {summary['counts'][p]['最佳']}、良好 {summary['counts'][p]['良好']}、"
+        f"失誤 {summary['counts'][p]['失誤']}、嚴重失誤 {summary['counts'][p]['嚴重失誤']}"
+        for p in hist["players"]))
+    lines.extend(winrateChartLines(hist, summary["winrates"]))
+    lines.append(summary["comment"])
+    return lines
+
+
+def winrateFromValue(value):
+    if value >= 1000:
+        return 1.0
+    if value <= -1000:
+        return 0.0
+    import math
+    return 1 / (1 + math.exp(-value / 6))
+
+
+def reviewSummary(hist, evals):
+    labels = ["最佳", "良好", "失誤", "嚴重失誤"]
+    counts = {p: {"total": 0, "loss": 0, **{label: 0 for label in labels}} for p in hist["players"]}
+    winrates = [0.5]
+    turning = None
+    for i, move in enumerate(hist["moves"]):
+        if i >= len(evals) or not evals[i]:
+            continue
+        ev = evals[i]
+        c = counts[move["player"]]
+        c["total"] += 1
+        c[ev["label"]] += 1
+        c["loss"] += ev["loss"]
+        value = ev["chosenValue"] if move["player"] == hist["players"][0] else -ev["chosenValue"]
+        winrates.append(winrateFromValue(value))
+        if turning is None or ev["loss"] > turning["loss"]:
+            turning = {"index": i + 1, "player": move["player"], "loss": ev["loss"], "move": move}
+    for p in hist["players"]:
+        counts[p]["avgLoss"] = counts[p]["loss"] / counts[p]["total"] if counts[p]["total"] else 0
+    parts = []
+    result = hist.get("result")
+    if result:
+        parts.append("本局和局" if result["draw"] else f"{result['winner']} 獲勝")
+    for p in hist["players"]:
+        c = counts[p]
+        parts.append(f"{p}：最佳 {c['最佳']}、良好 {c['良好']}、失誤 {c['失誤']}、"
+                     f"嚴重失誤 {c['嚴重失誤']}，平均價值損失 {c['avgLoss']:.1f}")
+    if turning and turning["loss"] > 3:
+        move = turning["move"]
+        parts.append(f"轉捩點為第 {turning['index']} 手 {turning['player']} "
+                     f"{coord(move['idx'])}{sideText(move['side'])}，價值損失 {turning['loss']}")
+    worst = max(counts[p]["avgLoss"] for p in hist["players"])
+    parts.append("總評：雙方著法接近專家水準" if worst <= 1 else
+                 "總評：整體穩定，少數著法可再斟酌" if worst <= 3 else
+                 "總評：關鍵著法的價值損失較大，建議複盤轉捩點")
+    return {"counts": counts, "winrates": winrates, "turning": turning,
+            "comment": "。".join(parts) + "。"}
+
+
+def winrateChartLines(hist, winrates):
+    lines = [f"{hist['players'][0]} 勝率變動（每欄一手）："]
+    for level in (1.0, 0.75, 0.5, 0.25, 0.0):
+        row = "".join("*" if abs(v - level) < 0.125 else ("-" if level == 0.5 else " ")
+                      for v in winrates)
+        lines.append(f"{int(level * 100):3d}% |{row}")
     return lines

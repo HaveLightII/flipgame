@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "flipgame",
   "mainBinaryName": "flipgame-app",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "identifier": "com.havelight.flipgame",
   "build": {
     "frontendDist": "../src"
@@ -25,7 +25,8 @@
         "img-src": "'self' data:",
         "connect-src": "ipc: http://ipc.localhost https://docs.google.com"
       }
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,

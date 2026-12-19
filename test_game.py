@@ -898,7 +898,10 @@ class HistoryTest(unittest.TestCase):
         self.assertIn("best", ev)
         self.assertGreaterEqual(ev["loss"], 0)
         lines = history.reviewLines(parsed)
-        self.assertEqual(len(lines), len(hist["moves"]) + 1)
+        self.assertEqual(len(lines), len(hist["moves"]) + 9)
+        self.assertTrue(any("評等統計" in line for line in lines))
+        self.assertTrue(any("勝率變動" in line for line in lines))
+        self.assertTrue(any("總評" in line for line in lines))
         with self.assertRaises(ValueError):
             history.parseHistory("hello")
 
@@ -946,11 +949,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.5.0")
+        self.assertEqual(main.__version__, "0.5.1")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.0")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.1")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)
