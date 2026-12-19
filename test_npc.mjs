@@ -11,7 +11,7 @@ const decide = Number(html.match(/DECIDE=(\d+)/)[1]);
 const context = vm.createContext({ DECIDE: decide, performance, setTimeout, structuredClone });
 const api = vm.runInContext(
   html.slice(start, end) +
-    ";({cur,newState,joinState,placeKings,playTurn,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor,historyText,parseHistory,replayHistory,evaluateMove,historyObserve,reviewSummary})",
+    ";({cur,newState,joinState,placeKings,playTurn,chooseLine,Sim,chooseMove,chooseMoveAsync,chooseKings,prevCacheUpdate,cloneBoard,moveCursor,historyText,parseHistory,replayHistory,evaluateMove,historyObserve,reviewSummary})",
   context,
 );
 
@@ -57,6 +57,7 @@ function playMatch(strategyA, strategyB, games, seedBase) {
       const strategy = player === "A" ? strategyA : strategyB;
       const chosen = strategy === "rand" ? randomMove(state, rng) : api.chooseMove(state, player, strategy, rng);
       api.playTurn(state, player, chosen.idx, chosen.side);
+      if (state.pending) api.chooseLine(state, player, 0);
     }
     if (state.status !== "finished") result.unfinished++;
     else if (state.draw) result.draw++;
@@ -132,14 +133,40 @@ test("easy 在隨機率命中時隨機落子", () => {
   assert.deepEqual({ ...move }, { idx: firstEmpty, side: 0 });
 });
 
-test("三至四人時難度一律視為普通", () => {
+test("三至四人時 NPC 亦可調策略", () => {
   for (const names of [["A", "B", "C"], ["A", "B", "C", "D"]]) {
     const state = startGame(names, rng32(13));
     const player = api.cur(state);
-    const normal = api.chooseMove(state, player, "normal", rng32(17));
-    assert.deepEqual(api.chooseMove(state, player, "easy", rng32(17)), normal);
-    assert.deepEqual(api.chooseMove(state, player, "expert", rng32(17)), normal);
+    for (const level of ["easy", "normal", "hard", "expert"]) {
+      const move = api.chooseMove(state, player, level, rng32(17));
+      assert.equal(state.board[move.idx], null);
+    }
   }
+});
+
+test("同時完成兩條連線時由玩家選擇一條拿走", () => {
+  const state = api.newState("A", 2);
+  api.joinState(state, "B");
+  state.status = "playing"; state.turn_index = 0;
+  const set = (c, s, king = false) => { state.board[(c.charCodeAt(0) - 65) + (Number(c[1]) - 1) * 4] = { side: s, king }; };
+  set("A1", 0); set("B1", 0); set("C1", 0);
+  set("A2", 0); set("A3", 0); set("A4", 0, true);
+  set("D4", 1, true);
+  // D1 黑：翻 C1 白、C2 空，列1 與 A 欄不同時完成，改用交叉局面
+  state.board.fill(null);
+  set("B1", 1); set("C1", 0); set("D1", 0);
+  set("A2", 1); set("A3", 0); set("A4", 0, true);
+  set("D4", 1, true);
+  const r = api.playTurn(state, "A", 0, 0);
+  assert.equal(r[0], true);
+  assert.ok(state.pending);
+  assert.equal(state.pending.lines.length, 2);
+  assert.equal(state.scores.A, 0);
+  const ci = state.pending.lines.findIndex((l) => l.includes(12));
+  api.chooseLine(state, "A", ci);
+  assert.equal(state.scores.A, 1);
+  assert.equal(state.kings_held.A, 1);
+  assert.equal(state.board[1].side, 0);
 });
 
 test("chooseMoveAsync 與同步版同結果，且運算中讓出事件迴圈", async () => {
@@ -176,6 +203,7 @@ test("Sim 與 index.html 規則在隨機對局中逐步一致", (t) => {
         const beforeCount = state.players.length;
         api.playTurn(state, player, chosen.idx, chosen.side);
         sim.play(names.indexOf(player), chosen.idx, chosen.side);
+        if (state.pending) { api.chooseLine(state, player, 0); sim.chooseLine(0); }
         if (state.players.length < beforeCount) sawElimination = true;
         assert.deepEqual([...sim.b], Array.from(state.board, (cell) => (cell ? cell.side : -1)));
         assert.deepEqual([...sim.k], Array.from(state.board, (cell) => !!(cell && cell.king)));
@@ -233,15 +261,15 @@ test("專家不放水：expertFailure 第 6 手局面選 B1 而非 D3／D4", () 
   assert.equal(move.idx, 1);
 });
 
-test("App 版號一致為 0.5.2", () => {
+test("App 版號一致為 0.6.0", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.5.2");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.6.0");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.5.2");
-  assert.equal(lock.packages[""].version, "0.5.2");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.5.2");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.5\.2"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.5\.2"/);
+  assert.equal(lock.version, "0.6.0");
+  assert.equal(lock.packages[""].version, "0.6.0");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.6.0");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.6\.0"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.6\.0"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {

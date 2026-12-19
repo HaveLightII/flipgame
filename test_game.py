@@ -44,6 +44,28 @@ class LogicTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(gm.get_state()["status"], "playing")
 
+    def testDoubleLineChooseOne(self):
+        s = playingState({})
+        gm = memoryGame(("A", "B"))
+        gm.save_state(s)
+        for idx in (2, 3, 8):
+            s["board"][idx] = {"side": 0, "king": False}
+        for idx in (1, 4):
+            s["board"][idx] = {"side": 1, "king": False}
+        s["board"][12] = {"side": 0, "king": True}
+        s["board"][15] = {"side": 1, "king": True}
+        ok, _ = gm.play_turn(s, "A", "A1 0")
+        self.assertTrue(ok)
+        self.assertIn("pending", s)
+        self.assertEqual(len(s["pending"]["lines"]), 2)
+        self.assertEqual(s["scores"]["A"], 0)
+        ci = next(i for i, line in enumerate(s["pending"]["lines"]) if 12 in line)
+        ok, _ = gm.choose_line(s, "A", ci)
+        self.assertTrue(ok)
+        self.assertEqual(s["scores"]["A"], 1)
+        self.assertEqual(s["kings_held"]["A"], 1)
+        self.assertIsNotNone(s["board"][1])
+
     def testRowMatchScoresAndKeepsMessage(self):
         gm = makeGame()
         s = gm.get_state()
@@ -57,7 +79,7 @@ class LogicTest(unittest.TestCase):
         self.assertTrue(ok)
         s = gm.get_state()
         self.assertEqual(s["scores"]["A"], 1)
-        self.assertIn("觸發連線", s["msg"])
+        self.assertIn("拿走第 1 列", s["msg"])
         self.assertEqual(s["board"][0:4], [None] * 4)
         self.assertEqual(s["turn_index"], 1)
 
@@ -735,6 +757,9 @@ class NpcRulesTest(unittest.TestCase):
                 idx, side = rng.choice([(i, s) for i in range(16) if state["board"][i] is None for s in (0, 1)])
             self.assertTrue(gm.play_turn(state, cur, f"{main.index_to_coords(idx)} {side}")[0])
             sim.play(sim.current(), idx, side)
+            if state.get("pending"):
+                self.assertTrue(gm.choose_line(state, cur, 0)[0])
+                sim.chooseLine(0)
             state = gm.get_state()
             self.assertSame(state, sim, names)
         return state
@@ -833,10 +858,9 @@ class NpcChoiceTest(unittest.TestCase):
         greedyPick = npc.chooseMove(state, "A", "easy", FixedRandom(0.99))
         self.assertIn(greedyPick, self.scoringMoves(state))
 
-    def testThreePlayersAlwaysGreedy(self):
+    def testThreePlayersExpertUsesSearch(self):
         state = playingState(self.rowBoard, ("A", "B", "C"))
-        with mock.patch.object(npc, "searchMove", side_effect=AssertionError):
-            move = npc.chooseMove(state, "A", "expert", random.Random(2))
+        move = npc.chooseMove(state, "A", "expert", random.Random(2))
         self.assertIn(move, self.scoringMoves(state))
 
     def testRejectsUnknownLevelAndWrongTurn(self):
@@ -891,6 +915,8 @@ class HistoryTest(unittest.TestCase):
             elif state["status"] == "setup":
                 kings = npc.chooseKings(state, cur, rng)
                 gm.place_king_setup(state, cur, [f"{main.index_to_coords(k['idx'])} {k['side']}" for k in kings])
+            elif state.get("pending"):
+                gm.choose_line(state, cur, 0)
             else:
                 move = npc.chooseMove(state, cur, "normal", rng)
                 gm.play_turn(state, cur, f"{main.index_to_coords(move['idx'])} {move['side']}")
@@ -962,11 +988,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.5.2")
+        self.assertEqual(main.__version__, "0.6.0")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.5.2")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.6.0")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)
@@ -1074,6 +1100,8 @@ class SoloModeTest(unittest.TestCase):
                 return finishAnswers.pop(0)
             if humanCommands and prompt == "指令: ":
                 return humanCommands.pop(0)
+            if "請選擇一條拿走" in prompt:
+                return "1"
             if prompt.startswith("王牌"):
                 return "A1 0" if prompt == "王牌 1: " else "B2 1"
             empties = [i for i, c in enumerate(state["board"]) if c is None]
@@ -1125,9 +1153,11 @@ class SoloModeTest(unittest.TestCase):
         answers = iter(["2", "4"])
         with mock.patch("sys.stdout", io.StringIO()):
             self.assertEqual(main.askSoloOptions(lambda _: next(answers)), (2, "expert"))
-            self.assertEqual(main.askSoloOptions(lambda _: "3"), (3, "normal"))
+            answers = iter(["3", "4"])
+            self.assertEqual(main.askSoloOptions(lambda _: next(answers)), (3, "expert"))
             self.assertEqual(main.askSoloOptions(lambda _: "x"), (2, "normal"))
-            self.assertEqual(main.askSoloOptions(lambda _: "9"), (4, "normal"))
+            answers = iter(["9", "3"])
+            self.assertEqual(main.askSoloOptions(lambda _: next(answers)), (4, "hard"))
 
     def testMemoryDbStoresCopies(self):
         db = main.MemoryDB()

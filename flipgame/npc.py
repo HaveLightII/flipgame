@@ -5,7 +5,9 @@
 import random
 
 LEVELS = ("easy", "normal", "hard", "expert")
-def searchDepth(level, empties):
+def searchDepth(level, empties, n=2):
+    if n > 2:
+        return (4 if empties <= 10 else 3) if level == "expert" else 3
     if level == "expert":
         return 6 if empties <= 9 else 4
     return 4 if empties <= 10 else 3
@@ -48,6 +50,7 @@ class Sim:
         self.k = []
         self.over = False
         self.winner = None
+        self.pending = None
 
     @classmethod
     def fromState(cls, state):
@@ -64,6 +67,10 @@ class Sim:
         sim.moves = state.get("moves", 0)
         sim.b = [-1 if c is None else c["side"] for c in state["board"]]
         sim.k = [bool(c and c.get("king")) for c in state["board"]]
+        pending = state.get("pending")
+        sim.pending = ({"player": seat[pending["player"]],
+                        "lines": [list(line) for line in pending["lines"]]}
+                       if pending else None)
         return sim
 
     def clone(self):
@@ -75,6 +82,9 @@ class Sim:
         c.last = self.last[:]
         c.b = self.b[:]
         c.k = self.k[:]
+        c.pending = ({"player": self.pending["player"],
+                      "lines": [line[:] for line in self.pending["lines"]]}
+                     if self.pending else None)
         return c
 
     def current(self):
@@ -92,12 +102,9 @@ class Sim:
             return
         self.winner = order[0]
 
-    def scoreLines(self, p):
-        matched = completedCells(self.b)
-        if not matched:
-            return
+    def scoreLine(self, p, line):
         kings = 0
-        for i in matched:
+        for i in line:
             if self.k[i]:
                 kings += 1
             self.b[i] = -1
@@ -106,6 +113,31 @@ class Sim:
         self.last[p] = self.moves
         self.kh[p] += kings
         self.kt += kings
+
+    def completedLines(self):
+        return [line for line in LINES
+                if self.b[line[0]] >= 0 and all(self.b[i] == self.b[line[0]] for i in line)]
+
+    def finishTurn(self, p, before):
+        if not self.checkEnd() and all(x >= 0 for x in self.b):
+            self.finalize(self.players)
+        if self.over:
+            return
+        start = before.index(p)
+        for step in range(1, len(before) + 1):
+            q = before[(start + step) % len(before)]
+            if q in self.players:
+                self.turn = self.players.index(q)
+                return
+        self.turn = 0
+
+    def chooseLine(self, lineIndex):
+        p = self.pending["player"]
+        line = self.pending["lines"][lineIndex]
+        before = self.players[:]
+        self.pending = None
+        self.scoreLine(p, line)
+        self.finishTurn(p, before)
 
     def checkEnd(self):
         if self.kt < 2:
@@ -128,19 +160,14 @@ class Sim:
         for j in NEIGHBORS[idx]:
             if self.b[j] >= 0:
                 self.b[j] ^= 1
-        self.scoreLines(p)
+        lines = self.completedLines()
         before = self.players[:]
-        if not self.checkEnd() and all(x >= 0 for x in self.b):
-            self.finalize(self.players)
-        if self.over:
+        if len(lines) > 1:
+            self.pending = {"player": p, "lines": [list(line) for line in lines]}
             return
-        start = before.index(p)
-        for step in range(1, len(before) + 1):
-            q = before[(start + step) % len(before)]
-            if q in self.players:
-                self.turn = self.players.index(q)
-                return
-        self.turn = 0
+        if lines:
+            self.scoreLine(p, lines[0])
+        self.finishTurn(p, before)
 
 
 def completedCells(board):
@@ -224,6 +251,10 @@ def greedyMove(sim, me, rng):
         c = sim.clone()
         score0, kings0 = c.sc[me], c.kh[me]
         c.play(me, idx, side)
+        if c.pending:
+            bestLine = max(range(len(c.pending["lines"])),
+                           key=lambda i: sum(1 for j in c.pending["lines"][i] if c.k[j]))
+            c.chooseLine(bestLine)
         if c.over:
             value = terminalValue(c, me)
         else:
@@ -242,8 +273,11 @@ def alphaBeta(sim, me, depth, alpha, beta, tt=None):
         return evaluate(sim, me)
     key = None
     if tt is not None:
+        pendingKey = ((sim.pending["player"],
+                       tuple(tuple(line) for line in sim.pending["lines"]))
+                      if sim.pending else None)
         key = (depth, sim.turn, tuple(sim.b), tuple(sim.k), tuple(sim.sc),
-               tuple(sim.kh), sim.kt, tuple(sim.last))
+               tuple(sim.kh), sim.kt, tuple(sim.last), pendingKey)
         hit = tt.get(key)
         if hit is not None:
             value, flag = hit
@@ -256,6 +290,24 @@ def alphaBeta(sim, me, depth, alpha, beta, tt=None):
             if alpha >= beta:
                 return value
     alpha0, beta0 = alpha, beta
+    if sim.pending:
+        maximizing = sim.pending["player"] == me
+        value = -1e9 if maximizing else 1e9
+        for i in range(len(sim.pending["lines"])):
+            c = sim.clone()
+            c.chooseLine(i)
+            v = alphaBeta(c, me, depth, alpha, beta, tt)
+            if maximizing:
+                value = max(value, v)
+                alpha = max(alpha, value)
+            else:
+                value = min(value, v)
+                beta = min(beta, value)
+            if alpha >= beta:
+                break
+        if tt is not None:
+            tt[key] = (value, 2 if value <= alpha0 else 1 if value >= beta0 else 0)
+        return value
     cur = sim.current()
     maximizing = cur == me
     value = -1e9 if maximizing else 1e9
@@ -304,23 +356,37 @@ def requireTurn(state, me, status):
 
 
 def chooseMove(state, me, level="normal", rng=None):
-    """回傳 {"idx": 0-15, "side": 0|1}。三人以上一律使用貪婪法（level 不影響）。"""
+    """回傳 {"idx": 0-15, "side": 0|1}。2 至 4 人皆依 level 選擇策略。"""
     if level not in LEVELS:
         raise ValueError(f"未知的難度: {level}")
     requireTurn(state, me, "playing")
     rng = rng or random.Random()
     sim = Sim.fromState(state)
     seat = sim.current()
-    if sim.n > 2:
-        level = "normal"
     if level == "easy" and rng.random() < EASY_RANDOM_RATE:
         idx, side = randomMove(sim, rng)
     elif level in ("hard", "expert"):
-        depth = searchDepth(level, len(emptyMoves(sim)) // 2)
+        depth = searchDepth(level, len(emptyMoves(sim)) // 2, sim.n)
         idx, side = searchMove(sim, seat, depth, rng)
     else:
         idx, side = greedyMove(sim, seat, rng)
     return {"idx": idx, "side": side}
+
+
+def chooseLineNpc(state, me):
+    sim = Sim.fromState(state)
+    if not sim.pending:
+        raise ValueError("現在沒有待選擇的連線")
+    player = sim.pending["player"]
+    best, bestValue = 0, -1e9
+    for i, line in enumerate(sim.pending["lines"]):
+        c = sim.clone()
+        c.chooseLine(i)
+        value = (terminalValue(c, player) if c.over
+                 else evaluate(c, player) + sum(1 for j in line if sim.k[j]) * KING_WEIGHT)
+        if value > bestValue:
+            best, bestValue = i, value
+    return best
 
 
 def kingPlacementScore(a, b):

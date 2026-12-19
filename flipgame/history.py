@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flipgame import npc
 
-HISTORY_VERSION = "0.5.0"
+HISTORY_VERSION = "0.6.0"
 
 
 def coord(idx):
@@ -15,6 +15,15 @@ def coord(idx):
 
 def sideText(side):
     return "白" if side else "黑"
+
+
+def lineName(line):
+    i = npc.LINES.index(list(line))
+    if i < 4:
+        return f"第 {i + 1} 列"
+    if i < 8:
+        return f"{chr(61 + i)} 欄"
+    return "A1-D4 斜線" if i == 8 else "D1-A4 斜線"
 
 
 def parseCoord(text):
@@ -49,7 +58,8 @@ def historyText(hist):
         lines.append(f"王牌設置：{json.dumps(hist['setupBy'], ensure_ascii=False)} {kings}")
     lines.append("著法：")
     for i, m in enumerate(hist["moves"], 1):
-        lines.append(f"{i}. {json.dumps(m['player'], ensure_ascii=False)} {coord(m['idx'])}{sideText(m['side'])}")
+        choice = f" 選線{lineName(npc.LINES[m['choice']])}" if m.get("choice") is not None else ""
+        lines.append(f"{i}. {json.dumps(m['player'], ensure_ascii=False)} {coord(m['idx'])}{sideText(m['side'])}{choice}")
     result = hist.get("result")
     if result:
         lines.append("結果：" + ("和局" if result["draw"] else f"{json.dumps(result['winner'], ensure_ascii=False)} 獲勝"))
@@ -84,10 +94,15 @@ def parseHistory(text):
             hist["kings"] = [{"idx": parseCoord(m.group(1)), "side": 1 if m.group(2) == "白" else 0}
                              for m in re.finditer(r"([A-D][1-4])(黑|白)", rest)]
         else:
-            m = re.match(r'^\d+\.\s+("(?:[^"\\]|\\.)*")\s+([A-D][1-4])(黑|白)$', line)
+            m = re.match(r'^\d+\.\s+("(?:[^"\\]|\\.)*")\s+([A-D][1-4])(黑|白)(?:\s+選線(.+))?$', line)
             if m:
-                hist["moves"].append({"player": json.loads(m.group(1)), "idx": parseCoord(m.group(2)),
-                                       "side": 1 if m.group(3) == "白" else 0})
+                move = {"player": json.loads(m.group(1)), "idx": parseCoord(m.group(2)),
+                        "side": 1 if m.group(3) == "白" else 0}
+                if m.group(4):
+                    for ci, line in enumerate(npc.LINES):
+                        if lineName(line) == m.group(4).strip():
+                            move["choice"] = ci
+                hist["moves"].append(move)
     if not 2 <= len(hist["players"]) <= 4:
         raise ValueError("紀錄的玩家人數不正確")
     if not hist["setupBy"] or len(hist["kings"]) != 2:
@@ -136,6 +151,7 @@ def replayHistory(hist):
     sim.k = [False] * 16
     sim.over = False
     sim.winner = None
+    sim.pending = None
     for king in hist["kings"]:
         sim.b[king["idx"]] = king["side"]
         sim.k[king["idx"]] = True
@@ -148,6 +164,13 @@ def replayHistory(hist):
         if sim.b[move["idx"]] >= 0:
             raise ValueError(f"第 {i} 手不合法：該位置已有卡牌")
         sim.play(sim.current(), move["idx"], move["side"])
+        if sim.pending:
+            ci = 0
+            if move.get("choice") is not None:
+                target = list(npc.LINES[move["choice"]])
+                if target in sim.pending["lines"]:
+                    ci = sim.pending["lines"].index(target)
+            sim.chooseLine(ci)
         states.append(_snapshot(hist, sim, "finished" if sim.over else "playing"))
     return states, states[-1]
 
@@ -195,12 +218,27 @@ def inferMove(prev, nextState):
         for side in (0, 1):
             c = sim.clone()
             c.play(me, idx, side)
-            if (c.b == nextBoard and c.k == nextKings
-                    and all(c.sc[p] == nextState["scores"].get(name, 0)
-                            for p, name in enumerate(prev.get("all_players") or prev["players"]))
-                    and all(c.kh[p] == nextState["kings_held"].get(name, 0)
-                            for p, name in enumerate(prev.get("all_players") or prev["players"]))
-                    and c.over == (nextState["status"] == "finished")):
+            names = prev.get("all_players") or prev["players"]
+            def matches(st):
+                return (st.b == nextBoard and st.k == nextKings
+                        and all(st.sc[p] == nextState["scores"].get(name, 0)
+                                for p, name in enumerate(names))
+                        and all(st.kh[p] == nextState["kings_held"].get(name, 0)
+                                for p, name in enumerate(names))
+                        and st.over == (nextState["status"] == "finished"))
+            if c.pending and nextState.get("pending"):
+                if matches(c):
+                    return {"player": player, "idx": idx, "side": side, "pending": True}
+                continue
+            if c.pending:
+                for ci, line in enumerate(c.pending["lines"]):
+                    c2 = c.clone()
+                    c2.chooseLine(ci)
+                    if matches(c2):
+                        return {"player": player, "idx": idx, "side": side,
+                                "choice": npc.LINES.index(list(line))}
+                continue
+            if matches(c):
                 return {"player": player, "idx": idx, "side": side}
     return None
 
@@ -217,10 +255,20 @@ def historyObserve(hist, prev, nextState, mode=""):
         hist["setupBy"] = prev["players"][prev["turn_index"] % len(prev["players"])]
         hist["kings"] = [{"idx": i, "side": c["side"]}
                          for i, c in enumerate(nextState["board"]) if c and c.get("king")]
-    if prev and nextState.get("moves", 0) > prev.get("moves", 0):
+    if prev and prev.get("pending") and not nextState.get("pending") and hist.get("_pendingMove"):
+        move = dict(hist.pop("_pendingMove"))
+        move.pop("pending", None)
+        for line in prev["pending"]["lines"]:
+            if all(nextState["board"][i] is None for i in line):
+                move["choice"] = npc.LINES.index(list(line))
+                break
+        hist["moves"].append(move)
+    elif prev and nextState.get("moves", 0) > prev.get("moves", 0):
         if nextState.get("moves", 0) - prev.get("moves", 0) == 1:
             move = inferMove(prev, nextState)
-            if move:
+            if move and move.get("pending"):
+                hist["_pendingMove"] = move
+            elif move:
                 hist["moves"].append(move)
             else:
                 hist["partial"] = True

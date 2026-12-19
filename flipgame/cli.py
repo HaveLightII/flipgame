@@ -349,6 +349,31 @@ def currentPlayer(state):
     return players[state["turn_index"] % len(players)]
 
 
+LINES = (
+    [[r * 4 + c for c in range(4)] for r in range(4)]
+    + [[r * 4 + c for r in range(4)] for c in range(4)]
+    + [[0, 5, 10, 15], [3, 6, 9, 12]]
+)
+
+
+def lineName(line):
+    i = LINES.index(list(line))
+    if i < 4:
+        return f"第 {i + 1} 列"
+    if i < 8:
+        return f"{chr(61 + i)} 欄"
+    return "A1-D4 斜線" if i == 8 else "D1-A4 斜線"
+
+
+def completedLines(board):
+    result = []
+    for line in LINES:
+        cards = [board[i] for i in line]
+        if all(cards) and all(c["side"] == cards[0]["side"] for c in cards):
+            result.append(line)
+    return result
+
+
 # --- 核心遊戲邏輯 ---
 
 class GameManager:
@@ -533,6 +558,8 @@ class GameManager:
         if idx is None or side is None:
             return False, "格式錯誤，請輸入 '座標 顏色' (例如: C3 0 或 C3 黑)"
 
+        if state.get("pending"):
+            return False, "請先選擇要拿走的連線"
         if state["board"][idx] is not None:
             return False, "該位置已有卡牌"
 
@@ -546,28 +573,52 @@ class GameManager:
                 if state["board"][n_idx] is not None:
                     state["board"][n_idx]["side"] = 1 - state["board"][n_idx]["side"]
 
-        scoreMsg = self.check_matches_and_score(state, p_name)
+        lines = completedLines(state["board"])
         orderBefore = list(state["players"])
+        color_txt = "白" if side == 1 else "黑"
+        if len(lines) > 1:
+            state["pending"] = {"player": p_name, "lines": [list(line) for line in lines]}
+            state["msg"] = (f"{p_name} 在 {index_to_coords(idx)} 放了 {color_txt}，"
+                            f"同時完成 {len(lines)} 條連線，請選擇一條拿走。")
+            self.save_state(state)
+            return True, "請選擇連線"
+        scoreMsg = self.scoreLine(state, p_name, lines[0]) if lines else ""
+        game_over = self.finishTurn(state, orderBefore, p_name, scoreMsg)
+        if not game_over:
+            state["msg"] = f"{p_name} 在 {index_to_coords(idx)} 放了 {color_txt}。 " + state["msg"]
+        self.save_state(state)
+        return True, "回合結束"
 
+    def finishTurn(self, state, orderBefore, p_name, scoreMsg):
         game_over = self.check_end_condition(state)
         if not game_over and all(cell is not None for cell in state["board"]):
             self.finalize_game(state, state["players"])
             state["msg"] = "棋盤已滿，" + state["msg"]
             game_over = True
-
         if not game_over:
             state["turn_index"] = self.nextTurnIndex(state, orderBefore, p_name)
-            color_txt = "白" if side == 1 else "黑"
-            parts = [f"{p_name} 在 {index_to_coords(idx)} 放了 {color_txt}。"]
+            parts = []
             if scoreMsg:
                 parts.append(scoreMsg)
             if state.get("eliminated_msg"):
                 parts.append(state.pop("eliminated_msg"))
             parts.append(f"輪到 {currentPlayer(state)}")
             state["msg"] = " ".join(parts)
+        return game_over
 
+    def choose_line(self, state, p_name, lineIndex):
+        pending = state.get("pending")
+        if not pending or pending["player"] != p_name:
+            return False, "現在沒有待選擇的連線"
+        if not 0 <= lineIndex < len(pending["lines"]):
+            return False, "連線選擇無效"
+        orderBefore = list(state["players"])
+        line = pending["lines"][lineIndex]
+        del state["pending"]
+        scoreMsg = self.scoreLine(state, p_name, line)
+        self.finishTurn(state, orderBefore, p_name, scoreMsg)
         self.save_state(state)
-        return True, "回合結束"
+        return True, "已選擇連線"
 
     def nextTurnIndex(self, state, orderBefore, p_name):
         """依淘汰前的順序，找出 p_name 之後仍在場的下一位玩家"""
@@ -578,44 +629,21 @@ class GameManager:
                 return state["players"].index(cand)
         return 0
 
-    def check_matches_and_score(self, state, p_name):
-        """計分並移除連線卡牌，回傳要顯示的訊息（無連線則回傳空字串）"""
+    def scoreLine(self, state, p_name, line):
+        """拿走一條連線並計分，回傳要顯示的訊息"""
         board = state["board"]
-        matched_indices = set()
-
-        lines = []
-        for r in range(4):
-            lines.append([r * 4 + c for c in range(4)])
-        for c in range(4):
-            lines.append([r * 4 + c for r in range(4)])
-        lines.append([0, 5, 10, 15])
-        lines.append([3, 6, 9, 12])
-
-        for line in lines:
-            cards = [board[i] for i in line]
-            if any(c is None for c in cards):
-                continue
-            first_side = cards[0]["side"]
-            if all(c["side"] == first_side for c in cards):
-                matched_indices.update(line)
-
-        if not matched_indices:
-            return ""
-
         state["scores"][p_name] += 1
         state.setdefault("last_score", {})[p_name] = state.get("moves", 0)
         king_found_count = 0
-
-        for idx in matched_indices:
+        for idx in line:
             if board[idx]["king"]:
                 king_found_count += 1
             board[idx] = None
-
         if king_found_count > 0:
             state["kings_held"][p_name] += king_found_count
             state["kings_taken_count"] += king_found_count
-            return f"{p_name} 觸發連線！獲得 1 分並拿走 {king_found_count} 張王牌！"
-        return f"{p_name} 觸發連線！獲得 1 分。"
+            return f"{p_name} 拿走{lineName(line)}！獲得 1 分並拿走 {king_found_count} 張王牌！"
+        return f"{p_name} 拿走{lineName(line)}！獲得 1 分。"
 
     def check_end_condition(self, state):
         if state["kings_taken_count"] < 2:
@@ -1025,6 +1053,14 @@ def gameLoop(gm, name, room_id):
                 continue
             in2 = asyncInput.ask("王牌 2: ")
             success, msg = gm.place_king_setup(state, name, [in1, in2])
+        elif state.get("pending"):
+            options = "、".join(
+                f"{i + 1}={lineName(line)}" for i, line in enumerate(state["pending"]["lines"]))
+            pick = asyncInput.ask(f"\n同時完成多條連線，請選擇一條拿走 ({options}): ").strip()
+            try:
+                success, msg = gm.choose_line(state, name, int(pick) - 1)
+            except ValueError:
+                success, msg = False, "請輸入連線編號"
         else:
             print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)，輸入 'p' 查看上一步版面")
             command = asyncInput.ask("指令: ")
@@ -1057,9 +1093,6 @@ def askSoloOptions(ask):
         total = max(2, min(4, int(ask("遊戲人數 (2-4，其餘座位為 NPC): "))))
     except ValueError:
         total = 2
-    if total > 2:
-        print("三人以上時，NPC 一律使用普通難度。")
-        return total, "normal"
     print("難度: 1 簡單  2 普通  3 困難  4 專家")
     pick = ask("請選擇 (預設 2): ").strip()
     return total, npc.LEVELS[int(pick) - 1] if pick in ("1", "2", "3", "4") else "normal"
@@ -1079,6 +1112,8 @@ def npcAct(gm, state, npcName, level, rng=None):
     if state["status"] == "setup":
         kings = npc.chooseKings(state, npcName, rng)
         return gm.place_king_setup(state, npcName, [f"{index_to_coords(k['idx'])} {k['side']}" for k in kings])
+    if state.get("pending"):
+        return gm.choose_line(state, npcName, npc.chooseLineNpc(state, npcName))
     move = npc.chooseMove(state, npcName, level, rng)
     return gm.play_turn(state, npcName, f"{index_to_coords(move['idx'])} {move['side']}")
 
@@ -1126,6 +1161,14 @@ def soloLoop(gm, name, npcList, level, ask=readLine, pause=time.sleep):
                 continue
             in2 = ask("王牌 2: ")
             success, msg = gm.place_king_setup(state, name, [in1, in2])
+        elif state.get("pending"):
+            options = "、".join(
+                f"{i + 1}={lineName(line)}" for i, line in enumerate(state["pending"]["lines"]))
+            pick = ask(f"\n同時完成多條連線，請選擇一條拿走 ({options}): ").strip()
+            try:
+                success, msg = gm.choose_line(state, name, int(pick) - 1)
+            except ValueError:
+                success, msg = False, "請輸入連線編號"
         else:
             print("\n【出牌階段】請輸入 '位置+顏色' (例如: C3 b)，輸入 'p' 查看上一步版面")
             command = ask("指令: ")
@@ -1558,6 +1601,14 @@ class FlipTui:
                 return
             if viewBoard is not None or not myTurn:
                 continue
+            if state.get("pending") and isinstance(key, str) and key.isdigit():
+                try:
+                    success, msg = gm.choose_line(state, name, int(key) - 1)
+                except DBError as e:
+                    success, msg = False, f"連線異常：{e}"
+                message = "" if success else f"錯誤：{msg}"
+                nextPoll = 0
+                continue
             direction = self.keyDirection(key)
             if direction:
                 cursorIndex = moveCursor(cursorIndex, direction)
@@ -1596,12 +1647,11 @@ class FlipTui:
         totalIndex = self.menu("單人模式（對戰 NPC）", ["2 人", "3 人", "4 人"])
         if totalIndex is None:
             return
-        total, level = totalIndex + 2, "normal"
-        if total == 2:
-            levelIndex = self.menu("NPC 難度", [LEVEL_LABELS[levelName] for levelName in npc.LEVELS])
-            if levelIndex is None:
-                return
-            level = npc.LEVELS[levelIndex]
+        total = totalIndex + 2
+        levelIndex = self.menu("NPC 難度", [LEVEL_LABELS[levelName] for levelName in npc.LEVELS])
+        if levelIndex is None:
+            return
+        level = npc.LEVELS[levelIndex]
         gm, npcList = startSolo(name, total)
         self.gameLoop(gm, name, f"單人模式（NPC {LEVEL_LABELS[level]}）", npcList, level)
 
