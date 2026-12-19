@@ -159,6 +159,10 @@ flipgame --csv-url <CSV 網址> --form-url <formResponse 網址> --form-entries 
 
 「未結束」指超過 120 手仍未分勝負。沙箱中每步耗時：困難平均約 13 ms（最大約 57 ms），專家平均約 64 ms（最大約 325 ms）；Termux 與手機的實際速度尚未量測。
 
+## 網頁版部署
+
+網頁版 https://flipgame.shareuser-se7510.workers.dev/ 由 Cloudflare Worker 提供 `src/index.html` 靜態資產。push 至 GitHub `main` 且 `src/index.html`、`wrangler.jsonc` 或部署 workflow 有變更時，GitHub Actions（`.github/workflows/deploy-worker.yml`）以 Wrangler 自動部署，同步 GitHub 最新版本；也可手動觸發 workflow。部署需在 GitHub 儲存庫設定 secret `CLOUDFLARE_API_TOKEN`（可沿用 linuxpdf 的 Cloudflare Pages 權杖，accountId 已寫入 workflow）。
+
 ## 建立 Google Sheets 後端
 
 公開的 CSV 只能讀取，因此寫入改由 Google 表單完成：表單的回覆會新增到試算表，試算表再公開為 CSV。

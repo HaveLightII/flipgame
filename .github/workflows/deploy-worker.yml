@@ -1,0 +1,24 @@
+name: Deploy flipgame Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/index.html"
+      - "wrangler.jsonc"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: b8079ffa92c97010f2a8d759e24cc782
+          command: deploy
