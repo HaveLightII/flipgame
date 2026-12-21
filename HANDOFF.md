@@ -27,6 +27,12 @@
 - 游標卡住：`moveCursor`（JS 與 TUI `cli.py`）邊界改為循環，可經過已有牌的格子到達所有位置；首次按方向鍵直接朝該方向移動，不再跳到第一空格。
 - 版號統一升至 0.7.0（package.json、package-lock.json、tauri.conf.json、Cargo.toml、Cargo.lock、flipgame/__init__.py、metainfo、`HISTORY_VERSION`）；房間格式未變。發布：標籤 `v0.7.0`，GitHub Release https://github.com/HaveLightII/flipgame/releases/tag/v0.7.0 （latest、非 draft、非 prerelease），四個資產 digest 與本機 SHA-256 一致，說明存於 `release/notes-0.7.0.md`，雜湊已追加 `release/SHA256SUMS.txt`；README 下載表更新並重產 `README.pdf`。實機驗證（2026-12-21，SM-A076B Android 17，adb 安裝 0.7.0 APK，安裝時 Play 安全防護詢問選不要傳送）：雙 NPC 自動對局結束後紀錄自動保存，首頁清單顯示該局，開啟回顧評估完成、統計平均損失 3.7 與 1.9；熱座玩家1 設定改取消後玩家2 仍為確認，玩家2 重複點擊確認落子，玩家1 回合設定保留取消且重複點擊取消預選。鍵盤項目未在實機驗證（手機無鍵盤）。
 
+## 本次完成：0.7.1 App 圖示 18% 圓角（2026-12-21，未發布）
+- `app-icon.svg` 背景矩形加 `rx="184.32"`（1024 的 18%），四角透明；以 `tauri icon app-icon.svg --ios-color "#16363d"` 重新產生桌面 PNG／ICO／ICNS、Windows Square 系列、iOS 與 Android mipmap，`src-tauri/icons/android/` 與 `src-tauri/gen/android/app/src/main/res/` 同步一致。
+- iOS 圖示底色與 Android 自適應圖示背景色（`ic_launcher_background`）改為圖示底色 `#16363D`，系統遮罩裁切後不露白角；桌面與 Windows 直接顯示 18% 圓角。Android 與 iOS 啟動器實際顯示未實機驗證。
+- 版號統一升至 0.7.1（package.json、package-lock.json、tauri.conf.json、Cargo.toml、Cargo.lock、flipgame/__init__.py、metainfo、`HISTORY_VERSION`，含兩邊測試版號字串）；房間格式未變，可與 0.6.0 至 0.7.0 連線對戰。README 下載表更新並重產 `README.pdf`，metainfo 新增 0.7.1 release 條目。尚未建置發布資產。
+- 驗證：JS 測試 20 項、Python 測試 94 項全過；512px 圖示四角 alpha 為 0、邊緣中點與中心不透明，iOS 1024px 圖示四角為底色不透明，Android 前景圖示四角透明且背景色為 `#16363D`。
+
 ## 先前完成：App 0.4.0 單機模式 NPC（已套用、建置並發布）
 - 實作 commit：`bc0b9cd`（App 0.4.0：單機模式 NPC（每座位玩家／NPC），四種難度）；文件 commit：`f168f59`（文件：HANDOFF 記錄 App 0.4.0 單機模式 NPC 的實作、驗證與待辦）。`src-tauri/` 在使用者儲存庫中存在且完整。
 - 2026-12-18 在 `havelight-ubuntu-main` 建置並發布 GitHub Release「App 0.4.0」，標籤 `app-v0.4.0`，網址 https://github.com/HaveLightII/flipgame/releases/tag/app-v0.4.0 。建置與發布細節見下方「驗證結果」。

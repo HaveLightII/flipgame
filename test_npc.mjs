@@ -261,15 +261,15 @@ test("專家不放水：expertFailure 第 6 手局面選 B1 而非 D3／D4", () 
   assert.equal(move.idx, 1);
 });
 
-test("App 版號一致為 0.7.0", () => {
+test("App 版號一致為 0.7.1", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.7.0");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.7.1");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.7.0");
-  assert.equal(lock.packages[""].version, "0.7.0");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.7.0");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.7\.0"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.7\.0"/);
+  assert.equal(lock.version, "0.7.1");
+  assert.equal(lock.packages[""].version, "0.7.1");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.7.1");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.7\.1"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.7\.1"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {

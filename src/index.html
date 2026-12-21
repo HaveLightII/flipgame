@@ -599,7 +599,7 @@ function chooseKings(state,me,rng=Math.random){
   return best;
 }
 
-const HISTORY_VERSION="0.7.0";
+const HISTORY_VERSION="0.7.1";
 const sideText=side=>side?"白":"黑";
 const parseCoord=text=>(text.charCodeAt(0)-65)+(Number(text[1])-1)*4;
 function newHistory(players,mode){
