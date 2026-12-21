@@ -87,6 +87,10 @@ aside{display:flex;flex-direction:column;gap:16px}
 .chip.c0 i{background:var(--ink);border:1px solid var(--ink2)}.chip.c1 i{background:var(--ivory);border:1px solid var(--edge1)}
 .chip[aria-pressed=true]{border-color:var(--brass);background:color-mix(in srgb,var(--brass) 14%,transparent)}
 .hint{margin:0;color:var(--mu);font-size:14px}
+.review-summary{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px}
+#reviewSummary:empty{display:none}
+#ctlExtra:empty{display:none}
+.chart{width:100%;height:auto;display:block}
 .stats{width:100%;border-collapse:collapse;font-size:14px}
 .stats th,.stats td{border:1px solid var(--line);padding:6px 8px;text-align:center}
 .stats th{background:var(--pan);color:var(--tx)}
@@ -99,8 +103,27 @@ dialog h2{margin-bottom:10px}dialog ol{padding-left:1.3em;margin:0 0 14px}dialog
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--bad);color:var(--onacc);padding:8px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
 .topr select{background:var(--t2);color:var(--tx);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
-html[data-theme=go]{--t1:#6b4423;--t2:#2e1c0d;--ink:#111;--ink2:#444;--ivory:#f4f1e8;--ivory2:#cfc9b8;--brass:#f0c15a;--tx:#f5ead6;--mu:#ecd9b8;--line:#c49a63;--bad:#ffb199;--ok:#b8e08a;--onacc:#2a1a0a;--pan:rgba(30,16,6,.35);--cr:50%;--ar:1;--tg0:#f4f1e8;--tg1:#111;--edge0:#7a6a55;--edge1:#8a7f68;--face0:radial-gradient(circle at 35% 30%,#5e5e5e,#1a1a1a 55%,#000);--face1:radial-gradient(circle at 35% 30%,#fff,#e8e3d4 60%,#bdb7a4)}
-html[data-theme=go] .board{background:repeating-linear-gradient(90deg,#00000014 0 2px,transparent 2px 9px),rgba(224,170,96,.2)}
+html[data-theme=go]{--t1:#6b4423;--t2:#2e1c0d;--ink:#111;--ink2:#444;--ivory:#f4f1e8;--ivory2:#cfc9b8;--brass:#f0c15a;--tx:#f5ead6;--mu:#ecd9b8;--line:#c49a63;--bad:#ffb199;--ok:#b8e08a;--onacc:#2a1a0a;--pan:rgba(30,16,6,.35);--cr:50%;--ar:1;--tg0:#f4f1e8;--tg1:#111;--edge0:#7a6a55;--edge1:#8a7f68;--face0:radial-gradient(circle at 32% 26%,#9aa0a8 0,#565b63 18%,#23262c 48%,#0b0c0f 78%,#000 100%);--face1:radial-gradient(circle at 32% 26%,#fff 0,#fbf6e8 30%,#eadfc6 58%,#c9b896 82%,#a08b64 100%)}
+html[data-theme=go] .board{
+background:
+linear-gradient(115deg,rgba(255,226,170,.20),transparent 42%,rgba(59,32,10,.20) 100%),
+repeating-linear-gradient(90deg,rgba(74,42,14,.20) 0 1px,transparent 1px 7px,rgba(255,214,150,.10) 7px 8px,transparent 8px 17px),
+repeating-linear-gradient(0deg,rgba(255,220,165,.05) 0 2px,transparent 2px 26px),
+radial-gradient(120% 100% at 50% 0,#b57f42,#8a5a2b 58%,#6e451f);
+border-color:#4c2f12;
+box-shadow:0 22px 42px rgba(0,0,0,.55),0 6px 0 #4c2f12,0 8px 14px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,230,180,.55),inset 0 -10px 18px rgba(59,32,10,.45),inset 10px 0 18px rgba(255,220,165,.10),inset -10px 0 18px rgba(59,32,10,.28)}
+html[data-theme=go] .lab{text-shadow:0 1px 0 rgba(255,226,170,.45),0 -1px 1px rgba(59,32,10,.7)}
+html[data-theme=go] .cell{border-color:rgba(76,47,18,.55);box-shadow:inset 0 3px 7px rgba(59,32,10,.45),inset 0 -1px 0 rgba(255,226,170,.35)}
+html[data-theme=go] .cell.can:hover{background:radial-gradient(circle,rgba(255,226,170,.38),rgba(255,226,170,.06) 68%,transparent 72%);border-color:var(--brass)}
+html[data-theme=go] .face{inset:2px}
+html[data-theme=go] .f0{border-color:#000;box-shadow:0 7px 11px rgba(0,0,0,.60),0 2px 3px rgba(0,0,0,.55),inset -7px -11px 15px rgba(0,0,0,.72),inset 5px 7px 11px rgba(255,255,255,.20)}
+html[data-theme=go] .f1{border-color:#8a7550;box-shadow:0 7px 11px rgba(59,32,10,.52),0 2px 3px rgba(59,32,10,.45),inset -7px -11px 15px rgba(122,95,55,.48),inset 5px 7px 11px rgba(255,255,255,.85)}
+html[data-theme=go] .king .face{box-shadow:0 7px 11px rgba(0,0,0,.55),0 0 0 2px rgba(240,193,90,.35),0 0 16px rgba(240,193,90,.55),inset -7px -11px 15px rgba(0,0,0,.45),inset 5px 7px 11px rgba(255,255,255,.25)}
+html[data-theme=go] .crown{box-shadow:0 3px 6px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.65)}
+html[data-theme=go] .chip i{width:22px;border-radius:50%;box-shadow:0 3px 5px rgba(0,0,0,.45),inset -3px -4px 6px rgba(0,0,0,.35),inset 2px 3px 4px rgba(255,255,255,.35)}
+html[data-theme=go] .logo i{width:30px;height:30px;border-radius:50%;box-shadow:0 4px 7px rgba(0,0,0,.5),inset -4px -6px 8px rgba(0,0,0,.4),inset 3px 4px 6px rgba(255,255,255,.35)}
+html[data-theme=go] .logo i:first-child{background:var(--face0)}
+html[data-theme=go] .logo i:last-child{left:13px;background:var(--face1)}
 html[data-theme=neon]{--t1:#14163a;--t2:#070813;--ink:#04050b;--ink2:#1d2a3c;--ivory:#eaf3ff;--ivory2:#9fb4ff;--brass:#3de0c8;--tx:#e6ecff;--mu:#b3bdf0;--line:#4a55a8;--bad:#ff8fab;--ok:#3de0c8;--onacc:#04120f;--cr:8px;--tg0:#eaf3ff;--tg1:#04050b;--edge0:#3de0c8;--edge1:#b98cff;--face0:repeating-linear-gradient(45deg,#0d3144 0 2px,transparent 2px 9px),#04050b;--face1:repeating-linear-gradient(45deg,#cbd7ff 0 2px,transparent 2px 9px),#eaf3ff}
 html[data-theme=neon] .f0{box-shadow:0 0 12px color-mix(in srgb,#3de0c8 45%,transparent)}
 html[data-theme=paper]{--t1:#f3f6f8;--t2:#dfe6ea;--ink:#23262e;--ink2:#4a505c;--ivory:#fff;--ivory2:#c3cad3;--brass:#3a47a8;--tx:#1d2330;--mu:#424c5c;--line:#8d9aa8;--bad:#9c2a18;--ok:#1d7a4d;--onacc:#fff;--pan:rgba(255,255,255,.65);--cr:6px;--tg0:#fff;--tg1:#23262e;--edge0:#0e1015;--edge1:#7e8a99;--face0:repeating-linear-gradient(0deg,#ffffff10 0 1px,transparent 1px 6px),linear-gradient(#2c303a,#1c1f26);--face1:repeating-linear-gradient(0deg,#e6eaef 0 1px,transparent 1px 6px),#fff}
@@ -109,6 +132,7 @@ html[data-theme=paper]{color-scheme:light}
 html[data-theme=dark]{--t1:#1d1f24;--t2:#0c0d10;--ink:#16181d;--ink2:#3a3e48;--ivory:#e9e6df;--ivory2:#a9a59a;--brass:#7aa2f7;--tx:#e6e6ea;--mu:#bcbcc8;--line:#5a5e6e;--bad:#ff9d94;--ok:#7ee0a0;--onacc:#0b1020;--pan:rgba(255,255,255,.04);--cr:10px;--edge0:#8a90a0;--edge1:#8f8b80;--face0:repeating-linear-gradient(135deg,#ffffff08 0 2px,transparent 2px 8px),linear-gradient(145deg,#2a2d35,#14161b);--face1:repeating-linear-gradient(135deg,#00000008 0 2px,transparent 2px 8px),linear-gradient(145deg,#f1eee8,#d6d2c7)}
 [hidden]{display:none!important}
 @media(max-width:860px){
+:root{--cell:min(18.5vw,104px,max(48px,calc((100dvh - 380px)/4.8)))}
 .modes{grid-template-columns:minmax(0,1fr)}
 .layout{display:flex;flex-direction:column;align-items:center;gap:12px}
 aside{display:contents}
@@ -118,16 +142,22 @@ aside{display:contents}
 #ctl:empty{display:none}
 #ctl .ctl{background:var(--t2)}
 .players{order:4;width:100%;max-width:520px}
+#reviewSummary{order:5;width:100%;max-width:520px}
+#ctlExtra{order:6;width:100%;max-width:520px}
+body.reviewing #ctl,body.finished #ctl{position:static}
+}
+@media(max-width:860px) and (max-height:720px){
+#ctl{position:static}
 }
 @media(max-width:600px){
-:root{--cell:calc((100vw - 90px)/4)}
-.top{padding:8px 12px;gap:8px;flex-wrap:wrap}
-.brand{gap:10px}
-.brand h1{font-size:22px}
-.logo{transform:scale(.85);transform-origin:left center}
-.topr{gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.topr select{max-width:8.5em;font-size:14px;min-height:36px}
-.ghostbtn{padding:6px 14px;min-height:36px}
+.top{padding:8px;gap:8px;flex-wrap:nowrap}
+.brand{gap:6px;flex:none}
+.brand h1{font-size:20px;letter-spacing:.05em;white-space:nowrap}
+.logo{display:none}
+.topr{gap:4px;flex-wrap:nowrap;justify-content:flex-end;min-width:0}
+.topr select{max-width:6em;font-size:13px;min-height:36px;padding:4px 6px}
+.ghostbtn{padding:4px 8px;font-size:13px;min-height:36px;white-space:nowrap}
+.ctl{padding:10px}
 main{padding:14px 12px 20px}
 .lead{font-size:18px;margin-bottom:16px}
 .panel{padding:16px}
@@ -194,6 +224,8 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto
       <div class="banner" id="banner"></div>
       <ul class="players" id="players"></ul>
       <div id="ctl"></div>
+      <div id="reviewSummary"></div>
+      <div id="ctlExtra"></div>
     </aside>
   </div>
 </section>
@@ -414,7 +446,9 @@ function opponentThreat(sim,idx,side){
   const cells=completedCells(b);
   return cells.size?8+6*[...cells].filter(i=>sim.k[i]).length:0;
 }
-const terminalValue=(sim,me)=>sim.winner===me?1000:sim.winner===null?0:-1000;
+// 終局價值依距離衰減：越快獲勝價值越高、越晚落敗價值越高，
+// 避免必勝局面在立即獲勝與拖延數手之間隨機選著。
+const terminalValue=(sim,me,ply=0)=>sim.winner===me?1000-ply:sim.winner===null?0:-1000+ply;
 function evaluateSim(sim,me){
   let best=-1;
   for(let q=0;q<sim.n;q++)if(q!==me&&(best<0||sim.sc[q]>sim.sc[best]||(sim.sc[q]===sim.sc[best]&&sim.kh[q]>sim.kh[best])))best=q;
@@ -470,11 +504,11 @@ function* greedyMove(sim,me,rng,clock){
   }
   return best;
 }
-function* alphaBeta(sim,me,depth,alpha,beta,clock){
-  if(sim.over)return terminalValue(sim,me);
+function* alphaBeta(sim,me,depth,alpha,beta,clock,ply=0){
+  if(sim.over)return terminalValue(sim,me,ply);
   if(!depth)return evaluateSim(sim,me);
   if((++clock.nodes&255)===0&&nowMs()-clock.last>=6){yield;clock.last=nowMs()}
-  const key=depth+"|"+sim.turn+"|"+sim.b.join(",")+"|"+sim.k.map(x=>x?1:0).join("")+"|"+sim.sc+"|"+sim.kh+"|"+sim.kt+"|"+sim.last+"|"+(sim.pending?sim.pending.player+":"+sim.pending.lines.flat().join(","):"");
+  const key=depth+"|"+ply+"|"+sim.turn+"|"+sim.b.join(",")+"|"+sim.k.map(x=>x?1:0).join("")+"|"+sim.sc+"|"+sim.kh+"|"+sim.kt+"|"+sim.last+"|"+(sim.pending?sim.pending.player+":"+sim.pending.lines.flat().join(","):"");
   const hit=clock.tt?.get(key);
   if(hit){
     if(hit.flag===0)return hit.value;
@@ -487,7 +521,7 @@ function* alphaBeta(sim,me,depth,alpha,beta,clock){
     let value=maximizing?-1e9:1e9;
     for(let i=0;i<sim.pending.lines.length;i++){
       const c=sim.clone();c.chooseLine(i);
-      const v=yield*alphaBeta(c,me,depth,alpha,beta,clock);
+      const v=yield*alphaBeta(c,me,depth,alpha,beta,clock,ply+1);
       if(maximizing){value=Math.max(value,v);alpha=Math.max(alpha,value)}
       else{value=Math.min(value,v);beta=Math.min(beta,value)}
       if(alpha>=beta)break;
@@ -499,7 +533,7 @@ function* alphaBeta(sim,me,depth,alpha,beta,clock){
   let value=maximizing?-1e9:1e9;
   for(const[idx,side]of orderedMoves(sim)){
     const c=sim.clone();c.play(curPlayer,idx,side);
-    const v=yield*alphaBeta(c,me,depth-1,alpha,beta,clock);
+    const v=yield*alphaBeta(c,me,depth-1,alpha,beta,clock,ply+1);
     if(maximizing){value=Math.max(value,v);alpha=Math.max(alpha,value)}
     else{value=Math.min(value,v);beta=Math.min(beta,value)}
     if(alpha>=beta)break;
@@ -513,7 +547,7 @@ function* searchMove(sim,me,depth,rng,clock){
   let best=null,bestValue=-1e9,alpha=-1e9;
   for(const[idx,side]of moves){
     const c=sim.clone();c.play(me,idx,side);
-    const v=(yield*alphaBeta(c,me,depth-1,alpha,1e9,clock))+rng()*.1;
+    const v=(yield*alphaBeta(c,me,depth-1,alpha,1e9,clock,1))+rng()*.1;
     if(v>bestValue){bestValue=v;best=[idx,side]}
     alpha=Math.max(alpha,bestValue-.2);
   }
@@ -530,13 +564,14 @@ function* greedyReplyMove(sim,me,plies,rng,clock){
       c.pending.lines.forEach((line,i)=>{const k=line.filter(j=>c.k[j]).length;if(k>bestKings){bestKings=k;bestLine=i}});
       c.chooseLine(bestLine);
     }
+    let played=1;
     for(let ply=0;ply<plies&&!c.over;ply++){
       const q=c.current(),g=yield*greedyMove(c,q,rng,clock);
-      c.play(q,g[0],g[1]);
+      c.play(q,g[0],g[1]);played++;
       if(c.pending)c.chooseLine(0);
     }
     const others=sim.sc.map((_,q)=>q).filter(q=>q!==me);
-    const value=(c.over?terminalValue(c,me)
+    const value=(c.over?terminalValue(c,me,played)
       :10*(c.sc[me]-Math.max(...others.map(q=>c.sc[q])))+6*(c.kh[me]-Math.max(...others.map(q=>c.kh[q]))))
       +rng()*.1;
     if(value>bestValue){bestValue=value;best=[idx,side]}
@@ -599,7 +634,7 @@ function chooseKings(state,me,rng=Math.random){
   return best;
 }
 
-const HISTORY_VERSION="0.7.1";
+const HISTORY_VERSION="0.7.2";
 const sideText=side=>side?"白":"黑";
 const parseCoord=text=>(text.charCodeAt(0)-65)+(Number(text[1])-1)*4;
 function newHistory(players,mode){
@@ -684,7 +719,7 @@ function evaluateMove(state,chosen){
   let best=null,bestValue=-1e9,chosenValue=null;
   for(const[idx,side]of orderedMoves(sim)){
     const c=sim.clone();c.play(me,idx,side);
-    const gen=alphaBeta(c,me,depth-1,-1e9,1e9,clock);
+    const gen=alphaBeta(c,me,depth-1,-1e9,1e9,clock,1);
     let r;while(!(r=gen.next()).done){}
     const v=r.value;
     if(idx===chosen.idx&&side===chosen.side)chosenValue=v;
@@ -926,15 +961,26 @@ function trackHistory(s){
 }
 // 每局結束後把對戰紀錄保存在本機（App 私有目錄的 WebView 儲存／網頁 localStorage），
 // 最多保留最近 50 局，可隨時從首頁回顧；熱座與連線對局皆保存。
+function historyRecordKey(hist){return hist.date+"|"+hist.players.join(",")+"|"+hist.moves.length}
+// 無王牌設置或無著法的紀錄無法重播回顧，不保存也不顯示；
+// 開啟保存／匯入紀錄時曾以結束狀態另建一筆此類不完整紀錄，造成重複。
+function replayableHistory(hist){return !!(hist&&hist.setupBy&&hist.kings?.length===2&&hist.moves?.length)}
 function loadHistoryRecords(){
-  try{const list=JSON.parse(localStorage.getItem("flipHistories")||"[]");return Array.isArray(list)?list:[]}catch{return[]}
+  try{
+    const list=JSON.parse(localStorage.getItem("flipHistories")||"[]");
+    if(!Array.isArray(list))return[];
+    const kept=list.filter(replayableHistory);
+    if(kept.length!==list.length)localStorage.setItem("flipHistories",JSON.stringify(kept));
+    return kept;
+  }catch{return[]}
 }
 function saveHistoryRecord(hist){
-  const key=hist.date+"|"+hist.players.join(",")+"|"+hist.moves.length;
+  if(!replayableHistory(hist))return;
+  const key=historyRecordKey(hist);
   if(app.histSaved===key)return;
   app.histSaved=key;
   try{
-    const list=loadHistoryRecords().filter(x=>x.date+"|"+x.players.join(",")+"|"+x.moves.length!==key);
+    const list=loadHistoryRecords().filter(x=>historyRecordKey(x)!==key);
     list.unshift(structuredClone(hist));
     localStorage.setItem("flipHistories",JSON.stringify(list.slice(0,50)));
   }catch{}
@@ -944,8 +990,7 @@ function openSavedHistory(hist){
   let replay;
   try{replay=replayHistory(hist)}catch(e){return homeErr("回顧失敗："+e.message)}
   homeErr("");app.online=false;app.npcs=new Map();app.me=null;
-  enter(replay.final);
-  app.hist=structuredClone(hist);app.histPrev=structuredClone(replay.final);
+  enter(replay.final,hist);
   openReview(app.hist);
 }
 function renderHistoryList(){
@@ -1011,14 +1056,14 @@ function statsTable(hist,summary){
   return h("table",{class:"stats"},h("thead",{},head),h("tbody",{},...rows));
 }
 function winrateChart(hist,winrates,index){
-  const w=320,hh=90,pad=8;
+  const w=320,hh=64,pad=8;
   const x=i=>pad+(w-2*pad)*(winrates.length<=1?0:i/(winrates.length-1));
   const y=v=>pad+(hh-2*pad)*(1-v);
   const pts=winrates.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
   svg.setAttribute("viewBox",`0 0 ${w} ${hh}`);svg.setAttribute("role","img");
   svg.setAttribute("aria-label",`${hist.players[0]} 勝率變動圖`);
-  svg.style.width="100%";svg.style.height="auto";
+  svg.setAttribute("class","chart");
   const mk=(tag,attrs)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e};
   svg.append(mk("line",{x1:pad,y1:y(0.5),x2:w-pad,y2:y(0.5),stroke:"currentColor","stroke-dasharray":"4 4",opacity:".5"}));
   svg.append(mk("polyline",{points:pts,fill:"none",stroke:"var(--brass)","stroke-width":"2"}));
@@ -1124,6 +1169,10 @@ function render(){
       h("span",{class:"sc"},String(s.scores[p]||0))));
   });
   const ctl=$("#ctl");ctl.replaceChildren();
+  const summaryBox=$("#reviewSummary");summaryBox.replaceChildren();
+  const extraBox=$("#ctlExtra");extraBox.replaceChildren();
+  document.body.classList.toggle("reviewing",!!app.review);
+  document.body.classList.toggle("finished",!app.review&&s.status==="finished");
   const prevBtn=h("button",{class:"alt",id:"bPrev"},view?"返回目前版面":"查看上一步版面");
   prevBtn.disabled=!view&&!(app.cache&&app.cache.prev);
   prevBtn.onclick=togglePrev;
@@ -1143,8 +1192,8 @@ function render(){
     exp.onclick=()=>{const keep=app.hist;app.hist=r.hist;exportHistory();app.hist=keep};
     const summary=r.evals.filter(Boolean).length?reviewSummary(r.hist,r.evals):null;
     const chart=summary?winrateChart(r.hist,summary.winrates,r.index):null;
-    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp),
-      ...(summary?[h("p",{class:"hint"},`${r.hist.players[0]} 勝率變動`),chart,statsTable(r.hist,summary),h("p",{class:"hint"},summary.comment)]:[])));
+    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},`第 ${r.index} / ${r.hist.moves.length} 手${r.done?"":"，評估計算中..."}`),slider,h("div",{class:"row"},prevStep,nextStep),h("div",{class:"row"},close,exp)));
+    if(summary)summaryBox.append(h("div",{class:"review-summary"},h("p",{class:"hint"},`${r.hist.players[0]} 勝率變動`),chart,statsTable(r.hist,summary),h("p",{class:"hint"},summary.comment)));
   }else if(s.status==="finished"){
     ctl.append(h("div",{class:"over"},h("h2",{},s.draw?"和局":`${s.winner} 獲勝`),h("div",{class:"row"},h("button",{class:"go",id:"bAgain"},"再來一局"),prevBtn),h("div",{class:"row"},h("button",{class:"alt",id:"bExport"},"匯出對局紀錄"),h("button",{class:"alt",id:"bReview"},"對局回顧"))));
     $("#bAgain").onclick=()=>act(()=>[true,"",resetState(s)]);
@@ -1157,7 +1206,8 @@ function render(){
       b.onclick=()=>act(st=>chooseLine(st,s.pending.player,ci));
       return b;
     });
-    ctl.append(h("div",{class:"ctl"},h("p",{class:"hint"},"同時完成多條連線，請選擇一條拿走並得分，其餘連線留在棋盤上。也可點該連線中只屬於一條線的格子。"),h("div",{class:"row"},...btns),h("div",{class:"row"},prevBtn,repeatBtn)));
+    ctl.append(h("div",{class:"ctl"},h("div",{class:"row"},...btns)));
+    extraBox.append(h("div",{class:"ctl"},h("p",{class:"hint"},"同時完成多條連線，請選擇一條拿走並得分，其餘連線留在棋盤上。也可點該連線中只屬於一條線的格子。"),h("div",{class:"row"},prevBtn,repeatBtn)));
   }else if(myTurn){
     const chips=h("div",{class:"chips"});
     [["黑",0],["白",1]].forEach(([t,v])=>{
@@ -1169,8 +1219,8 @@ function render(){
     const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:kbReady?`放置 ${coord(app.cursor)}（${app.side?"白":"黑"}）`:"請選擇空格"));
     go.disabled=!ok&&!kbReady;go.onclick=()=>kbReady&&!ok?kbEnter():confirmMove();
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":`選黑或白，點一個空格預選，再按下方按鈕確認，或再點一次同一格${repeatConfirmFor(cur(s))?"確認":"取消"}。`):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),h("div",{class:"row"},prevBtn,repeatBtn));
-    ctl.append(box);
+    ctl.append(h("div",{class:"ctl"},chips,h("div",{class:"row"},go,clr)));
+    extraBox.append(h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":`選黑或白，點一個空格預選，再按下方按鈕確認，或再點一次同一格${repeatConfirmFor(cur(s))?"確認":"取消"}。`):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),h("div",{class:"row"},prevBtn,repeatBtn)));
   }else{
     ctl.append(h("div",{class:"ctl"},h("div",{class:"row"},prevBtn,repeatBtn)));
   }
@@ -1269,9 +1319,12 @@ async function poll(){
   app.timer=setTimeout(poll,POLL);
 }
 
-function enter(s){
+function enter(s,hist=null){
   clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;app.kb=false;app.cursor=5;app.review=null;app.hist=null;app.histPrev=null;trackHistory(s);
+  app.st=s;app.sel=[];app.last=JSON.stringify(s);app.fail=0;app.viewPrev=null;app.kb=false;app.cursor=5;app.review=null;
+  // 以既有紀錄進入回顧時不重新觀察結束狀態，避免另存一筆不完整紀錄。
+  if(hist){app.hist=structuredClone(hist);app.histPrev=structuredClone(s);app.histSaved=historyRecordKey(hist)}
+  else{app.hist=null;app.histPrev=null;trackHistory(s)}
   app.cache=prevCacheUpdate(loadPrevCache(),s);savePrevCache();
   $("#home").hidden=true;$("#game").hidden=false;$("#bHome").hidden=false;
   setConn("ok","已連線");$("#conn").hidden=!app.online;
@@ -1281,7 +1334,7 @@ function enter(s){
 }
 function leave(){
   clearTimeout(app.timer);clearTimeout(app.npcTimer);app.npcToken++;
-  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;app.review=null;app.hist=null;app.histPrev=null;
+  app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;app.review=null;app.hist=null;app.histPrev=null;document.body.classList.remove("reviewing","finished");
   $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");renderHistoryList();
 }
 
@@ -1316,9 +1369,8 @@ $("#bImport").onclick=async()=>{
     const hist=parseHistory(await file.text());
     const replay=replayHistory(hist);
     homeErr("");app.online=false;app.npcs=new Map();app.me=null;
-    enter(replay.final);
-    app.hist=hist;app.histPrev=structuredClone(replay.final);
-    openReview(hist);
+    enter(replay.final,hist);
+    openReview(app.hist);
   }catch(e){homeErr("匯入失敗："+e.message)}
 };
 $("#bCreate").onclick=()=>online(true);

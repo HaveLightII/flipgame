@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flipgame import npc
 
-HISTORY_VERSION = "0.7.1"
+HISTORY_VERSION = "0.7.2"
 
 
 def coord(idx):
@@ -194,7 +194,7 @@ def evaluateMove(state, chosen):
     for idx, side in npc.orderedMoves(sim):
         c = sim.clone()
         c.play(me, idx, side)
-        value = npc.alphaBeta(c, me, depth - 1, -1e9, 1e9)
+        value = npc.alphaBeta(c, me, depth - 1, -1e9, 1e9, ply=1)
         if idx == chosen["idx"] and side == chosen["side"]:
             chosenValue = value
         if value > bestValue:

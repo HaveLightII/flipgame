@@ -261,15 +261,15 @@ test("專家不放水：expertFailure 第 6 手局面選 B1 而非 D3／D4", () 
   assert.equal(move.idx, 1);
 });
 
-test("App 版號一致為 0.7.1", () => {
+test("App 版號一致為 0.7.2", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.7.1");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.7.2");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.7.1");
-  assert.equal(lock.packages[""].version, "0.7.1");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.7.1");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.7\.1"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.7\.1"/);
+  assert.equal(lock.version, "0.7.2");
+  assert.equal(lock.packages[""].version, "0.7.2");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.7.2");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.7\.2"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.7\.2"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
@@ -381,4 +381,52 @@ test("對局紀錄持久保存於本機並可回顧", () => {
   assert.match(html, /saveHistoryRecord\(app\.hist\)/);
   assert.match(html, /renderHistoryList/);
   assert.match(html, /openSavedHistory/);
+});
+
+test("必勝局面優先立即獲勝，不拖延數手", () => {
+  // 2026-12-21 實局第 20 手前：A1 任一面立即完成第 2 列奪王獲勝，
+  // B1 黑也必勝但拖延至第 22 手；終局價值須依距離衰減。
+  const board = Array(16).fill(null);
+  const set = (idx, side, king = false) => { board[idx] = { side, king }; };
+  set(4, 1); set(5, 0); set(6, 0); set(7, 0, true);
+  set(11, 0);
+  set(12, 1); set(13, 0); set(14, 0); set(15, 0);
+  const state = { status: "playing", players: ["HaveLight", "NPC"], all_players: ["HaveLight", "NPC"],
+    turn_index: 1, board, scores: { HaveLight: 1, NPC: 2 },
+    kings_held: { HaveLight: 0, NPC: 1 }, kings_taken_count: 1,
+    last_score: { HaveLight: -1, NPC: -1 }, moves: 19, max_players: 2 };
+  for (const level of ["hard", "expert"]) {
+    for (let seed = 1; seed <= 20; seed++) {
+      assert.equal(api.chooseMove(structuredClone(state), "NPC", level, rng32(seed)).idx, 0, level);
+    }
+  }
+  const ev = api.evaluateMove(state, { player: "NPC", idx: 1, side: 0 });
+  assert.equal(ev.best.idx, 0);
+  assert.equal(ev.bestValue, 999);
+  assert.equal(ev.chosenValue, 997);
+  assert.equal(ev.loss, 2);
+});
+
+test("回顧與其他頁面控制區不覆蓋棋盤", () => {
+  assert.match(html, /id="reviewSummary"/);
+  assert.match(html, /id="ctlExtra"/);
+  assert.match(html, /body\.reviewing #ctl,body\.finished #ctl\{position:static\}/);
+  assert.match(html, /@media\(max-width:860px\) and \(max-height:720px\)\{\s*#ctl\{position:static\}/);
+  assert.match(html, /const w=320,hh=64,pad=8/);
+  assert.match(html, /summaryBox\.append\(h\("div",\{class:"review-summary"\}/);
+  assert.doesNotMatch(html, /ctl\.append\(h\("div",\{class:"ctl"\}[^;]*winrateChart/);
+});
+
+test("開啟保存或匯入紀錄不另存不完整紀錄", () => {
+  assert.equal((html.match(/enter\(replay\.final,hist\)/g) || []).length, 2);
+  assert.match(html, /function replayableHistory\(hist\)/);
+  assert.match(html, /if\(!replayableHistory\(hist\)\)return;/);
+  assert.match(html, /const kept=list\.filter\(replayableHistory\);/);
+});
+
+test("圍棋木盤主題具立體棋子與木盤陰影", () => {
+  assert.match(html, /html\[data-theme=go\] \.board\{/);
+  assert.match(html, /html\[data-theme=go\] \.f0\{[^}]*inset -7px -11px 15px/);
+  assert.match(html, /html\[data-theme=go\] \.f1\{[^}]*inset -7px -11px 15px/);
+  assert.match(html, /html\[data-theme=go\] \.cell\{[^}]*inset 0 3px 7px/);
 });

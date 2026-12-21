@@ -196,10 +196,12 @@ def opponentThreat(sim, idx, side):
     return LINE_BASE_THREAT + KING_WEIGHT * sum(1 for i in cells if sim.k[i])
 
 
-def terminalValue(sim, me):
+def terminalValue(sim, me, ply=0):
+    # 終局價值依距離衰減：越快獲勝價值越高、越晚落敗價值越高，
+    # 避免必勝局面在立即獲勝與拖延數手之間隨機選著。
     if sim.winner == me:
-        return WIN_VALUE
-    return 0 if sim.winner is None else -WIN_VALUE
+        return WIN_VALUE - ply
+    return 0 if sim.winner is None else -WIN_VALUE + ply
 
 
 def evaluate(sim, me):
@@ -266,9 +268,9 @@ def greedyMove(sim, me, rng):
     return best
 
 
-def alphaBeta(sim, me, depth, alpha, beta, tt=None):
+def alphaBeta(sim, me, depth, alpha, beta, tt=None, ply=0):
     if sim.over:
-        return terminalValue(sim, me)
+        return terminalValue(sim, me, ply)
     if depth == 0:
         return evaluate(sim, me)
     key = None
@@ -276,7 +278,7 @@ def alphaBeta(sim, me, depth, alpha, beta, tt=None):
         pendingKey = ((sim.pending["player"],
                        tuple(tuple(line) for line in sim.pending["lines"]))
                       if sim.pending else None)
-        key = (depth, sim.turn, tuple(sim.b), tuple(sim.k), tuple(sim.sc),
+        key = (depth, ply, sim.turn, tuple(sim.b), tuple(sim.k), tuple(sim.sc),
                tuple(sim.kh), sim.kt, tuple(sim.last), pendingKey)
         hit = tt.get(key)
         if hit is not None:
@@ -296,7 +298,7 @@ def alphaBeta(sim, me, depth, alpha, beta, tt=None):
         for i in range(len(sim.pending["lines"])):
             c = sim.clone()
             c.chooseLine(i)
-            v = alphaBeta(c, me, depth, alpha, beta, tt)
+            v = alphaBeta(c, me, depth, alpha, beta, tt, ply + 1)
             if maximizing:
                 value = max(value, v)
                 alpha = max(alpha, value)
@@ -314,7 +316,7 @@ def alphaBeta(sim, me, depth, alpha, beta, tt=None):
     for idx, side in orderedMoves(sim):
         c = sim.clone()
         c.play(cur, idx, side)
-        v = alphaBeta(c, me, depth - 1, alpha, beta, tt)
+        v = alphaBeta(c, me, depth - 1, alpha, beta, tt, ply + 1)
         if maximizing:
             value = max(value, v)
             alpha = max(alpha, value)
@@ -338,7 +340,7 @@ def searchMove(sim, me, depth, rng):
     for idx, side in moves:
         c = sim.clone()
         c.play(me, idx, side)
-        v = alphaBeta(c, me, depth - 1, alpha, 1e9, tt) + rng.random() * SEARCH_NOISE
+        v = alphaBeta(c, me, depth - 1, alpha, 1e9, tt, 1) + rng.random() * SEARCH_NOISE
         if v > bestValue:
             bestValue, best = v, (idx, side)
         alpha = max(alpha, bestValue - ROOT_WINDOW)
@@ -360,16 +362,18 @@ def greedyReplyMove(sim, me, plies, rng):
             bestLine = max(range(len(c.pending["lines"])),
                            key=lambda i: sum(1 for j in c.pending["lines"][i] if c.k[j]))
             c.chooseLine(bestLine)
+        played = 1
         for _ in range(plies):
             if c.over:
                 break
             q = c.current()
             gIdx, gSide = greedyMove(c, q, rng)
             c.play(q, gIdx, gSide)
+            played += 1
             if c.pending:
                 c.chooseLine(0)
         others = [q for q in range(sim.n) if q != me]
-        value = (terminalValue(c, me) if c.over
+        value = (terminalValue(c, me, played) if c.over
                  else SCORE_WEIGHT * (c.sc[me] - max(c.sc[q] for q in others))
                  + KING_WEIGHT * (c.kh[me] - max(c.kh[q] for q in others)))
         value += rng.random() * SEARCH_NOISE

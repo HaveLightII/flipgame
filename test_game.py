@@ -894,6 +894,21 @@ class NpcChoiceTest(unittest.TestCase):
         state = playingState(board)
         self.assertEqual(npc.chooseMove(state, "A", "expert", random.Random(1))["idx"], 15)
 
+    def testSearchPrefersImmediateWin(self):
+        # 2026-12-21 實局第 20 手前：A1 任一面立即完成第 2 列奪王獲勝，
+        # B1 黑也必勝但拖延至第 22 手；終局價值須依距離衰減。
+        board = {4: (1, False), 5: (0, False), 6: (0, False), 7: (0, True),
+                 11: (0, False), 12: (1, False), 13: (0, False), 14: (0, False),
+                 15: (0, False)}
+        state = playingState(board, ("HaveLight", "NPC"), turn_index=1,
+                             scores={"HaveLight": 1, "NPC": 2},
+                             kings_held={"HaveLight": 0, "NPC": 1},
+                             kings_taken_count=1, moves=19)
+        for level in ("hard", "expert"):
+            for seed in range(20):
+                move = npc.chooseMove(state, "NPC", level, random.Random(seed))
+                self.assertEqual(move["idx"], 0, level)
+
     def testChooseKingsRejectsPlayingState(self):
         with self.assertRaises(ValueError):
             npc.chooseKings(playingState({}), "A")
@@ -988,11 +1003,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.7.1")
+        self.assertEqual(main.__version__, "0.7.2")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.7.1")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.7.2")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)
