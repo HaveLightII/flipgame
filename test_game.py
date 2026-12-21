@@ -988,11 +988,11 @@ class TuiTest(unittest.TestCase):
         return main.FlipTui(screen, fakeCurses), screen
 
     def testVersionUnifiedWithApp(self):
-        self.assertEqual(main.__version__, "0.6.2")
+        self.assertEqual(main.__version__, "0.7.0")
         with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as caught:
             main.parseArgs(["--version"])
         self.assertEqual(caught.exception.code, 0)
-        self.assertEqual(out.getvalue().strip(), "flipgame 0.6.2")
+        self.assertEqual(out.getvalue().strip(), "flipgame 0.7.0")
 
     def testTextFlagAndTtyDetection(self):
         self.assertTrue(main.parseArgs(["--text"]).text)
@@ -1012,8 +1012,8 @@ class TuiTest(unittest.TestCase):
         self.assertEqual(main.wrapText("翻牌桌遊", 4), ["翻牌", "桌遊"])
         self.assertEqual(main.moveCursor(5, "up"), 1)
         self.assertEqual(main.moveCursor(5, "down"), 9)
-        self.assertEqual(main.moveCursor(0, "left"), 0)
-        self.assertEqual(main.moveCursor(15, "right"), 15)
+        self.assertEqual(main.moveCursor(0, "left"), 3)
+        self.assertEqual(main.moveCursor(15, "right"), 12)
         gm, _ = main.startSolo("我", 2)
         state = gm.get_state()
         state["board"][0] = {"side": 0, "king": False}

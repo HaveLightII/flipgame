@@ -261,15 +261,15 @@ test("專家不放水：expertFailure 第 6 手局面選 B1 而非 D3／D4", () 
   assert.equal(move.idx, 1);
 });
 
-test("App 版號一致為 0.6.2", () => {
+test("App 版號一致為 0.7.0", () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-  assert.equal(JSON.parse(read("./package.json")).version, "0.6.2");
+  assert.equal(JSON.parse(read("./package.json")).version, "0.7.0");
   const lock = JSON.parse(read("./package-lock.json"));
-  assert.equal(lock.version, "0.6.2");
-  assert.equal(lock.packages[""].version, "0.6.2");
-  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.6.2");
-  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.6\.2"$/m);
-  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.6\.2"/);
+  assert.equal(lock.version, "0.7.0");
+  assert.equal(lock.packages[""].version, "0.7.0");
+  assert.equal(JSON.parse(read("./src-tauri/tauri.conf.json")).version, "0.7.0");
+  assert.match(read("./src-tauri/Cargo.toml"), /^version = "0\.7\.0"$/m);
+  assert.match(read("./src-tauri/Cargo.lock"), /\[\[package\]\]\nname = "app"\nversion = "0\.7\.0"/);
 });
 
 test("prevCacheUpdate 以本地快取追蹤上一步版面", () => {
@@ -305,15 +305,15 @@ test("App 有查看上一步版面按鈕且不新增房間狀態欄位", () => {
   assert.doesNotMatch(html, /prev_board/);
 });
 
-test("moveCursor 方向鍵移動並停在邊界", () => {
+test("moveCursor 方向鍵移動並在邊界循環", () => {
   assert.equal(api.moveCursor(5, "up"), 1);
   assert.equal(api.moveCursor(5, "down"), 9);
   assert.equal(api.moveCursor(5, "left"), 4);
   assert.equal(api.moveCursor(5, "right"), 6);
-  assert.equal(api.moveCursor(0, "up"), 0);
-  assert.equal(api.moveCursor(0, "left"), 0);
-  assert.equal(api.moveCursor(15, "down"), 15);
-  assert.equal(api.moveCursor(15, "right"), 15);
+  assert.equal(api.moveCursor(0, "up"), 12);
+  assert.equal(api.moveCursor(0, "left"), 3);
+  assert.equal(api.moveCursor(15, "down"), 3);
+  assert.equal(api.moveCursor(15, "right"), 12);
 });
 
 test("App 鍵盤操作：方向鍵移動、空白鍵換面、Enter 放置", () => {
@@ -325,9 +325,9 @@ test("App 鍵盤操作：方向鍵移動、空白鍵換面、Enter 放置", () =
 
 test("重複點擊預放牌行為可切換，預設確認", () => {
   assert.match(html, /repeatConfirm:true/);
-  assert.match(html, /flipRepeatConfirm/);
-  assert.match(html, /重複點擊預放牌：/);
-  assert.match(html, /if\(app\.repeatConfirm\)return confirmMove\(\);\s+app\.sel=\[\];/);
+  assert.match(html, /flipRepeatByPlayer/);
+  assert.match(html, /repeatConfirmFor\(cur\(s\)\)/);
+  assert.match(html, /if\(repeatConfirmFor\(cur\(s\)\)\)return confirmMove\(\);\s+app\.sel=\[\];/);
 });
 
 test("對局紀錄匯出、匯入、重播與回顧評估", () => {
@@ -367,4 +367,18 @@ test("對局紀錄匯出、匯入、重播與回顧評估", () => {
   assert.ok(summary.comment.includes("總評"));
   for (const p of parsed.players) assert.ok(summary.counts[p].total > 0);
   assert.throws(() => api.parseHistory("hello"), /不是 flipgame 對局紀錄/);
+});
+
+test("敗筆損失上限 20，統計不被終局價值淹沒", () => {
+  const hist = { players: ["甲", "乙"], moves: [{ player: "甲", idx: 0, side: 0 }], result: null };
+  const summary = api.reviewSummary(hist, [{ label: "嚴重失誤", loss: 20, chosenValue: -1000 }]);
+  assert.equal(summary.counts["甲"].avgLoss, 20);
+  assert.match(html, /Math\.min\(20,Math\.max\(0,bestValue/);
+});
+
+test("對局紀錄持久保存於本機並可回顧", () => {
+  assert.match(html, /flipHistories/);
+  assert.match(html, /saveHistoryRecord\(app\.hist\)/);
+  assert.match(html, /renderHistoryList/);
+  assert.match(html, /openSavedHistory/);
 });

@@ -181,6 +181,8 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto
       <h2>對局回顧</h2><p class="sub">匯入匯出的對局紀錄（.txt），逐步檢視每一步的評估與專家建議</p>
       <label>對局紀錄檔案<input type="file" id="histFile" accept=".txt,text/plain"></label>
       <button class="go" id="bImport">匯入並回顧</button>
+      <p class="sub">本機保存的對局（每局結束後自動保存，最多 50 局）</p>
+      <div id="histList" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
   </div>
   <p class="note" id="homeErr" role="alert"></p>
@@ -312,9 +314,10 @@ function playTurn(s,p,idx,side){
 }
 
 function moveCursor(idx,dir){
+  // 邊界循環，游標可經過已有牌的格子到達所有位置，不被邊緣或棋形卡住。
   let r=idx>>2,c=idx&3;
-  if(dir==="up")r=Math.max(0,r-1);else if(dir==="down")r=Math.min(3,r+1);
-  else if(dir==="left")c=Math.max(0,c-1);else if(dir==="right")c=Math.min(3,c+1);
+  if(dir==="up")r=(r+3)%4;else if(dir==="down")r=(r+1)%4;
+  else if(dir==="left")c=(c+3)%4;else if(dir==="right")c=(c+1)%4;
   return r*4+c;
 }
 function cloneBoard(b){return b.map(c=>c?{...c}:null)}
@@ -596,7 +599,7 @@ function chooseKings(state,me,rng=Math.random){
   return best;
 }
 
-const HISTORY_VERSION="0.6.0";
+const HISTORY_VERSION="0.7.0";
 const sideText=side=>side?"白":"黑";
 const parseCoord=text=>(text.charCodeAt(0)-65)+(Number(text[1])-1)*4;
 function newHistory(players,mode){
@@ -687,7 +690,9 @@ function evaluateMove(state,chosen){
     if(idx===chosen.idx&&side===chosen.side)chosenValue=v;
     if(v>bestValue){bestValue=v;best={idx,side}}
   }
-  const loss=Math.max(0,bestValue-(chosenValue??bestValue));
+  // 終局價值 ±1000，一步敗筆的原始損失可達 2000，會淹沒平均損失與總評；
+  // 統計損失以 20 為上限（約兩分或一王加一分），評等門檻不變。
+  const loss=Math.min(20,Math.max(0,bestValue-(chosenValue??bestValue)));
   return{best,bestValue,chosenValue,loss,label:reviewLabel(loss),depth};
 }
 function winrateFromValue(value){
@@ -917,6 +922,47 @@ function trackPrev(s){app.cache=prevCacheUpdate(app.cache,s);savePrevCache()}
 function trackHistory(s){
   app.hist=historyObserve(app.hist,app.histPrev,s,app.online?"連線":"單機");
   app.histPrev=structuredClone(s);
+  if(s.status==="finished"&&app.hist&&app.hist.result)saveHistoryRecord(app.hist);
+}
+// 每局結束後把對戰紀錄保存在本機（App 私有目錄的 WebView 儲存／網頁 localStorage），
+// 最多保留最近 50 局，可隨時從首頁回顧；熱座與連線對局皆保存。
+function loadHistoryRecords(){
+  try{const list=JSON.parse(localStorage.getItem("flipHistories")||"[]");return Array.isArray(list)?list:[]}catch{return[]}
+}
+function saveHistoryRecord(hist){
+  const key=hist.date+"|"+hist.players.join(",")+"|"+hist.moves.length;
+  if(app.histSaved===key)return;
+  app.histSaved=key;
+  try{
+    const list=loadHistoryRecords().filter(x=>x.date+"|"+x.players.join(",")+"|"+x.moves.length!==key);
+    list.unshift(structuredClone(hist));
+    localStorage.setItem("flipHistories",JSON.stringify(list.slice(0,50)));
+  }catch{}
+  renderHistoryList();
+}
+function openSavedHistory(hist){
+  let replay;
+  try{replay=replayHistory(hist)}catch(e){return homeErr("回顧失敗："+e.message)}
+  homeErr("");app.online=false;app.npcs=new Map();app.me=null;
+  enter(replay.final);
+  app.hist=structuredClone(hist);app.histPrev=structuredClone(replay.final);
+  openReview(app.hist);
+}
+function renderHistoryList(){
+  const box=$("#histList");if(!box)return;
+  const list=loadHistoryRecords();
+  box.replaceChildren();
+  if(!list.length){box.append(h("p",{class:"sub"},"尚無保存的對局紀錄；每局結束後會自動保存於此。"));return}
+  list.forEach(hist=>{
+    const when=(hist.date||"").slice(0,16).replace("T"," ");
+    const result=hist.result?(hist.result.draw?"和局":`${hist.result.winner} 獲勝`):"未結束";
+    const b=h("button",{class:"alt"},`${when} ${hist.players.join("、")}（${hist.mode||"單機"}，${result}${hist.partial?"，紀錄不完整":""}）`);
+    b.onclick=()=>openSavedHistory(hist);
+    box.append(b);
+  });
+  const clear=h("button",{class:"alt"},"清除全部保存紀錄");
+  clear.onclick=()=>{try{localStorage.removeItem("flipHistories")}catch{}renderHistoryList()};
+  box.append(clear);
 }
 async function exportHistory(){
   if(!app.hist||!app.hist.moves.length)return toast("尚無可匯出的對局紀錄");
@@ -1000,9 +1046,16 @@ function togglePrev(){
   render();
 }
 try{app.repeatConfirm=localStorage.getItem("flipRepeatConfirm")!=="0"}catch{}
+try{app.repeatByPlayer=JSON.parse(localStorage.getItem("flipRepeatByPlayer")||"{}")}catch{app.repeatByPlayer={}}
+// 熱座模式每位玩家各自設定；未設定者沿用舊的全域設定為預設。
+function repeatPlayer(){return app.online?app.me:(app.st?cur(app.st):app.me)}
+function repeatConfirmFor(player){
+  return player in app.repeatByPlayer?app.repeatByPlayer[player]:app.repeatConfirm;
+}
 function toggleRepeat(){
-  app.repeatConfirm=!app.repeatConfirm;
-  try{localStorage.setItem("flipRepeatConfirm",app.repeatConfirm?"1":"0")}catch{}
+  const player=repeatPlayer();
+  app.repeatByPlayer[player]=!repeatConfirmFor(player);
+  try{localStorage.setItem("flipRepeatByPlayer",JSON.stringify(app.repeatByPlayer))}catch{}
   render();
 }
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)}
@@ -1011,6 +1064,10 @@ function homeErr(m){$("#homeErr").textContent=m||""}
 
 function render(){
   const s=app.review?app.review.states[app.review.index]:app.st;if(!s)return;
+  if(!app.review){
+    const turnKey=s.status+"|"+(s.moves||0)+"|"+cur(s)+"|"+(s.pending?"pending":"");
+    if(app.turnKey!==turnKey){app.turnKey=turnKey;app.kb=false}
+  }
   const me=app.online?app.me:cur(s);
   const active=!app.review&&(s.status==="setup"||s.status==="playing");
   const npcTurn=!app.review&&isNpcTurn(s);
@@ -1070,7 +1127,7 @@ function render(){
   const prevBtn=h("button",{class:"alt",id:"bPrev"},view?"返回目前版面":"查看上一步版面");
   prevBtn.disabled=!view&&!(app.cache&&app.cache.prev);
   prevBtn.onclick=togglePrev;
-  const repeatBtn=h("button",{class:"alt",id:"bRepeat","aria-pressed":String(app.repeatConfirm)},`重複點擊預放牌：${app.repeatConfirm?"確認":"取消"}`);
+  const repeatBtn=h("button",{class:"alt",id:"bRepeat","aria-pressed":String(repeatConfirmFor(repeatPlayer()))},`重複點擊預放牌（${repeatPlayer()}）：${repeatConfirmFor(repeatPlayer())?"確認":"取消"}`);
   repeatBtn.onclick=toggleRepeat;
   if(app.review){
     const r=app.review;
@@ -1112,7 +1169,7 @@ function render(){
     const go=h("button",{class:"go"},s.status==="setup"?"確認設置":(ok?`放置 ${coord(app.sel[0].idx)}（${app.sel[0].side?"白":"黑"}）`:kbReady?`放置 ${coord(app.cursor)}（${app.side?"白":"黑"}）`:"請選擇空格"));
     go.disabled=!ok&&!kbReady;go.onclick=()=>kbReady&&!ok?kbEnter():confirmMove();
     const clr=h("button",{class:"alt"},"取消選取");clr.disabled=!app.sel.length;clr.onclick=()=>{app.sel=[];render()};
-    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":`選黑或白，點一個空格預選，再按下方按鈕確認，或再點一次同一格${app.repeatConfirm?"確認":"取消"}。`):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),h("div",{class:"row"},prevBtn,repeatBtn));
+    const box=h("div",{class:"ctl"},h("p",{class:"hint"},touch?(s.status==="setup"?"點空格選兩張王牌的位置，再點已選的格子可取消；切換黑／白會改最後選的那張，選好後按「確認設置」。":`選黑或白，點一個空格預選，再按下方按鈕確認，或再點一次同一格${repeatConfirmFor(cur(s))?"確認":"取消"}。`):(s.status==="setup"?"點空格選王牌位置，或用方向鍵移動游標、空白鍵換面、Enter 選定王牌（選滿兩張後再按 Enter 確認設置）；點已選的格子可取消。":"點一個空格預選，或用方向鍵移動游標、空白鍵換面、Enter 直接放置。")),chips,h("div",{class:"row"},go,clr),h("div",{class:"row"},prevBtn,repeatBtn));
     ctl.append(box);
   }else{
     ctl.append(h("div",{class:"ctl"},h("div",{class:"row"},prevBtn,repeatBtn)));
@@ -1135,7 +1192,7 @@ function cellClick(i){
     else{if(app.sel.length>=2)app.sel.shift();app.sel.push({idx:i,side:app.side})}
   }else{
     if(at>=0){
-      if(app.repeatConfirm)return confirmMove();
+      if(repeatConfirmFor(cur(s)))return confirmMove();
       app.sel=[];
     }else app.sel=[{idx:i,side:app.side}];
   }
@@ -1225,7 +1282,7 @@ function enter(s){
 function leave(){
   clearTimeout(app.timer);clearTimeout(app.npcTimer);app.npcToken++;
   app.st=null;app.online=false;app.npcs=new Map();app.sel=[];app.cache=null;app.viewPrev=null;app.kb=false;app.review=null;app.hist=null;app.histPrev=null;
-  $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");
+  $("#game").hidden=true;$("#home").hidden=false;$("#bHome").hidden=true;$("#conn").hidden=true;homeErr("");renderHistoryList();
 }
 
 function setBusy(on){["#bCreate","#bJoin","#bLocal"].forEach(x=>$(x).disabled=on)}
@@ -1296,6 +1353,7 @@ $("#bLocal").onclick=()=>{
 $("#lN").onchange=syncSeats;
 document.querySelectorAll(".lt").forEach(e=>e.onchange=syncSeats);
 syncSeats();
+renderHistoryList();
 function setTheme(v){document.documentElement.dataset.theme=v;try{localStorage.setItem("flipTheme",v)}catch{}}
 {let v="classic";try{v=localStorage.getItem("flipTheme")||"classic"}catch{}
 if(![...$("#theme").options].some(o=>o.value===v))v="classic";
@@ -1313,20 +1371,17 @@ document.addEventListener("keydown",e=>{
   if(dirs[e.key]){
     if(!myTurn)return;
     e.preventDefault();
-    if(!app.kb){
-      app.kb=true;
-      if(s.board[app.cursor]){const empty=s.board.findIndex(c=>!c);if(empty>=0)app.cursor=empty}
-    }else{
-      if(s.status==="playing")app.sel=[];
-      app.cursor=moveCursor(app.cursor,dirs[e.key]);
-    }
+    app.kb=true;
+    if(s.status==="playing")app.sel=[];
+    app.cursor=moveCursor(app.cursor,dirs[e.key]);
     render();
     const el=app.cells[app.cursor];if(el&&!el.disabled)el.focus({preventScroll:true});
     return;
   }
   if(e.key===" "){
     if(!myTurn||(!isCell&&tg.tagName==="BUTTON"))return;
-    e.preventDefault();app.kb=true;app.side=1-app.side;
+    e.preventDefault();
+    if(app.kb)app.side=1-app.side;else app.kb=true;
     const m=app.sel.find(x=>x.idx===app.cursor);if(m)m.side=app.side;
     render();return;
   }

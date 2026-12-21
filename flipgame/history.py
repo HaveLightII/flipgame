@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flipgame import npc
 
-HISTORY_VERSION = "0.6.0"
+HISTORY_VERSION = "0.7.0"
 
 
 def coord(idx):
@@ -199,7 +199,9 @@ def evaluateMove(state, chosen):
             chosenValue = value
         if value > bestValue:
             best, bestValue = {"idx": idx, "side": side}, value
-    loss = max(0, bestValue - (chosenValue if chosenValue is not None else bestValue))
+    # 終局價值 ±1000，一步敗筆的原始損失可達 2000，會淹沒平均損失與總評；
+    # 統計損失以 20 為上限（約兩分或一王加一分），評等門檻不變。
+    loss = min(20, max(0, bestValue - (chosenValue if chosenValue is not None else bestValue)))
     return {"best": best, "bestValue": bestValue, "chosenValue": chosenValue,
             "loss": loss, "label": reviewLabel(loss), "depth": depth}
 

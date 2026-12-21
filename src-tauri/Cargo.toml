@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.6.2"
+version = "0.7.0"
 description = "4x4 card-flipping board game for 2 to 4 players with online play and NPCs"
 homepage = "https://github.com/HaveLightII/flipgame"
 authors = ["HaveLightII"]

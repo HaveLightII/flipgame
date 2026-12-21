@@ -1217,14 +1217,15 @@ def wrapText(text, width):
 
 def moveCursor(index, direction):
     row, col = divmod(index, GRID_SIZE)
+    # 邊界循環，避免游標被邊緣與已有牌面卡住而到不了某些位置。
     if direction == "up":
-        row = max(0, row - 1)
+        row = (row - 1) % GRID_SIZE
     elif direction == "down":
-        row = min(GRID_SIZE - 1, row + 1)
+        row = (row + 1) % GRID_SIZE
     elif direction == "left":
-        col = max(0, col - 1)
+        col = (col - 1) % GRID_SIZE
     elif direction == "right":
-        col = min(GRID_SIZE - 1, col + 1)
+        col = (col + 1) % GRID_SIZE
     return row * GRID_SIZE + col
 
 
