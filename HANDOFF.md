@@ -25,7 +25,7 @@
 - 熱座重複點擊設定各自獨立：`flipRepeatByPlayer` 依玩家名稱保存確認／取消，未設定者沿用舊全域 `flipRepeatConfirm` 為預設；按鈕標示目前玩家名稱，`cellClick` 以目前回合玩家設定判定。
 - 鍵盤預選時機：render 以回合鍵（status、moves、目前玩家、pending）偵測換回合並關閉 `app.kb`，下一回合預選位不自動出現，按方向鍵或空白鍵才顯示；首次按空白鍵只顯示預選、不換面。
 - 游標卡住：`moveCursor`（JS 與 TUI `cli.py`）邊界改為循環，可經過已有牌的格子到達所有位置；首次按方向鍵直接朝該方向移動，不再跳到第一空格。
-- 版號統一升至 0.7.0（package.json、package-lock.json、tauri.conf.json、Cargo.toml、Cargo.lock、flipgame/__init__.py、metainfo、`HISTORY_VERSION`）；房間格式未變。發布：標籤 ，GitHub Release https://github.com/HaveLightII/flipgame/releases/tag/v0.7.0 （latest、非 draft、非 prerelease），四個資產 digest 與本機 SHA-256 一致，說明存於 ，雜湊已追加 ；README 下載表更新並重產 。實機驗證（2026-12-21，SM-A076B Android 17，adb 安裝 0.7.0 APK，安裝時 Play 安全防護詢問選不要傳送）：雙 NPC 自動對局結束後紀錄自動保存，首頁清單顯示該局，開啟回顧評估完成、統計平均損失 3.7 與 1.9；熱座玩家1 設定改取消後玩家2 仍為確認，玩家2 重複點擊確認落子，玩家1 回合設定保留取消且重複點擊取消預選。鍵盤項目未在實機驗證（手機無鍵盤）。
+- 版號統一升至 0.7.0（package.json、package-lock.json、tauri.conf.json、Cargo.toml、Cargo.lock、flipgame/__init__.py、metainfo、`HISTORY_VERSION`）；房間格式未變。發布：標籤 `v0.7.0`，GitHub Release https://github.com/HaveLightII/flipgame/releases/tag/v0.7.0 （latest、非 draft、非 prerelease），四個資產 digest 與本機 SHA-256 一致，說明存於 `release/notes-0.7.0.md`，雜湊已追加 `release/SHA256SUMS.txt`；README 下載表更新並重產 `README.pdf`。實機驗證（2026-12-21，SM-A076B Android 17，adb 安裝 0.7.0 APK，安裝時 Play 安全防護詢問選不要傳送）：雙 NPC 自動對局結束後紀錄自動保存，首頁清單顯示該局，開啟回顧評估完成、統計平均損失 3.7 與 1.9；熱座玩家1 設定改取消後玩家2 仍為確認，玩家2 重複點擊確認落子，玩家1 回合設定保留取消且重複點擊取消預選。鍵盤項目未在實機驗證（手機無鍵盤）。
 
 ## 先前完成：App 0.4.0 單機模式 NPC（已套用、建置並發布）
 - 實作 commit：`bc0b9cd`（App 0.4.0：單機模式 NPC（每座位玩家／NPC），四種難度）；文件 commit：`f168f59`（文件：HANDOFF 記錄 App 0.4.0 單機模式 NPC 的實作、驗證與待辦）。`src-tauri/` 在使用者儲存庫中存在且完整。
