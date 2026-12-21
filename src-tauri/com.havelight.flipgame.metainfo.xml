@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>com.havelight.flipgame</id>
-  <name>flipgame</name>
+  <name>Flip Game</name>
   <summary>4x4 card-flipping board game for 2 to 4 players</summary>
   <developer_name>HaveLightII</developer_name>
   <icon type="stock">flipgame-app</icon>

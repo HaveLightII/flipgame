@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">"flipgame"</string>
-    <string name="main_activity_title">"flipgame"</string>
+    <string name="app_name">"Flip Game"</string>
+    <string name="main_activity_title">"Flip Game"</string>
 </resources>
