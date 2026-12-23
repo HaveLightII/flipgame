@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flipgame import npc
 
-HISTORY_VERSION = "0.7.2"
+HISTORY_VERSION = "0.7.3"
 
 
 def coord(idx):
