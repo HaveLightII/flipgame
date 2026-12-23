@@ -430,3 +430,10 @@ test("圍棋木盤主題具立體棋子與木盤陰影", () => {
   assert.match(html, /html\[data-theme=go\] \.f1\{[^}]*inset -7px -11px 15px/);
   assert.match(html, /html\[data-theme=go\] \.cell\{[^}]*inset 0 3px 7px/);
 });
+
+test("窄寬頂部工具列可換行且選單文字不截斷", () => {
+  assert.doesNotMatch(html, /\.topr select\{max-width:6em/);
+  assert.match(html, /\.top\{padding:8px;gap:6px 8px;flex-wrap:wrap\}/);
+  assert.match(html, /\.topr select\{max-width:none;width:auto/);
+  assert.match(html, /\.ghostbtn\{[^}]*white-space:nowrap;flex:none\}/);
+});
